@@ -8,11 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev       # dev server at http://localhost:5173
 npm run build     # tsc + vite production build → dist/
 npm run lint      # eslint
+npm test          # vitest: robot looks, dialogue pages, camera and mood choices
 npm run preview   # serve the production build locally
 npm run deploy    # build + push dist/ to gh-pages branch
 ```
 
-No test suite exists.
+Look at the robots and camera shots without playing: `npm run dev`, then `/clanker-court/gallery.html?parts`, `?parts=mop,beanie` or `?shot=objection` (names in `src/courtroom/gallery.ts`).
 
 ## Architecture
 
@@ -48,4 +49,15 @@ All game state lives in a single Zustand store (`src/store/gameStore.ts`). `Tria
 
 ### UI
 
-`App.tsx` gates on phase to show `SetupScreen` → `CaseFileScreen` → `TrialView` → `VerdictScreen`. `ApiKeyGate` wraps the whole app and blocks if no OpenRouter key is stored. `TrialView` is the main chat-like interface.
+`App.tsx` gates on phase to show `SetupScreen` → `CaseFileScreen` → `TrialView` → `VerdictScreen`. `ApiKeyGate` wraps the whole app and blocks if no OpenRouter key is stored. Popups share `useDialog` (focus trap, Escape, focus return).
+
+`TrialView` is the 3D courtroom with the dialogue box over it. `usePlayback` reads the transcript out one page at a time, so the screen can be behind the store: controls, errors and the verdict page wait until the reader has caught up. `src/game/pages.ts` splits long lines into pages, and `useLayout` picks the box position for wide, narrow, side and keyboard-up screens.
+
+### 3D courtroom (`src/courtroom/`)
+
+Plain three.js, loaded as its own chunk while the player reads the case file (`load.ts`). It draws only when something changes.
+
+- `direct.ts` turns the line on screen into a `Shot` (view, faces, poses). It is pure and tested. **A defendant's face must never hint at the truth**, so on the stand they always get the plain talking face, and nothing here may read `TrueStory`.
+- `stage.ts` owns the renderer and cameras (`VIEWS`), and plays a `Shot`. Neighboring views travel, and the rest cut.
+- `room.ts` is the furniture, `robot.ts` the body and face, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
+- `src/game/looks.ts` picks each generated witness's head, color, hat and prop from the kit, by their role. To add a part, build it in `wear.ts`, list it in `looks.ts`, and check it on every head shape in the gallery.

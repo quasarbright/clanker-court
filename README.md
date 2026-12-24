@@ -2,7 +2,7 @@
 
 An LLM-powered courtroom trial game. You play a **prosecutor** or **defense attorney**; every other participant — witnesses, opposing counsel, the judge, and the jury — is an AI agent.
 
-Generate a case, examine witnesses, object, give opening and closing arguments, and let the jury decide. Find out at the end whether the defendant was actually guilty.
+The trial plays out in a 3D courtroom full of robots. Generate a case, examine witnesses, object, give opening and closing arguments, and let the jury decide. Find out at the end whether the defendant was actually guilty.
 
 **Live:** https://quasarbright.github.io/clanker-court/
 
@@ -24,20 +24,18 @@ All LLM calls happen in your browser against [OpenRouter](https://openrouter.ai)
 npm install
 npm run dev       # dev server at http://localhost:5173
 npm run build     # production build → dist/
+npm test          # unit tests
 npm run preview   # preview the production build locally
 ```
 
 ## Deploy to GitHub Pages
 
-```bash
-npm run deploy
-```
-
-This builds the project and pushes `dist/` to the `gh-pages` branch. Make sure the repo's GitHub Pages source is set to the `gh-pages` branch in Settings → Pages.
+Pushing to `master` builds the project and publishes `dist/` to the `gh-pages` branch (`.github/workflows/deploy.yml`). `npm run deploy` does the same by hand. Make sure the repo's GitHub Pages source is set to the `gh-pages` branch in Settings → Pages.
 
 ## Stack
 
 - React 19 + TypeScript + Vite
+- three.js for the courtroom
 - Zustand for state
 - OpenRouter (OpenAI-compatible REST API)
 - No backend — fully static, deployable anywhere
