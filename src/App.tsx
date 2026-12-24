@@ -57,7 +57,8 @@ export default function App() {
         <button onClick={() => setSettingsOpen(true)}>⚙️ Settings</button>
       </header>
 
-      {error && (
+      {/* During the trial, TrialView shows the error where the player is looking. */}
+      {error && !inTrial && (
         <div className="banner error">
           <span>{error}</span>
           <button onClick={dismissError}>Dismiss</button>

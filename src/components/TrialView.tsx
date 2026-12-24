@@ -116,13 +116,28 @@ function ObjectionControl({ stage, question }: { stage: "direct" | "cross"; ques
   );
 }
 
+function ErrorControl({ error }: { error: string }) {
+  const retry = useGame((s) => s.retry);
+  return (
+    <div className="controls controls-error" role="alert">
+      <h3>The trial is paused</h3>
+      <p>{error}</p>
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 10 }}>
+        <button className="primary" onClick={() => retry()}>
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function TrialView({ onOpenCaseFile: _ }: { onOpenCaseFile: () => void }) {
   const state = useGame();
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [state.transcript.length, state.busy]);
+  }, [state.transcript.length, state.busy, state.error]);
 
   const prompt = playerInput(state);
 
@@ -140,7 +155,9 @@ export function TrialView({ onOpenCaseFile: _ }: { onOpenCaseFile: () => void })
         <div ref={endRef} />
       </div>
 
-      {state.busy ? (
+      {state.error ? (
+        <ErrorControl error={state.error} />
+      ) : state.busy ? (
         <div className="controls">
           <p className="busy">
             <span className="spin">⏳</span> {state.busyLabel || "The court is in session..."}

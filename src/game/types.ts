@@ -93,6 +93,13 @@ export interface TranscriptEntry {
 
 export type ExamStage = "direct" | "cross";
 
+// Whether the opposing lawyer objected to the pending question, and how the judge ruled.
+// Kept in state so a failed AI call can pick up from the same step.
+export interface ObjectionDecision {
+  reason: string | null; // null means no objection
+  sustained: boolean | null; // null until the judge rules
+}
+
 // State for an in-progress witness examination.
 export interface Examination {
   witnessId: string;
@@ -102,6 +109,7 @@ export interface Examination {
   questionCount: number;
   directSummary: string[]; // questions asked during direct, for scope objections on cross
   pendingQuestion: string | null; // question awaiting objection/answer resolution
+  decision: ObjectionDecision | null; // set once the opposing lawyer has decided on pendingQuestion
 }
 
 export interface Verdict {

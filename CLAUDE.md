@@ -34,7 +34,9 @@ Fully static React/TypeScript/Vite SPA. All LLM calls go from the browser direct
 - Openings → prosecution witnesses → defense witnesses → closings → verdict
 - During witness phases, `Examination` tracks who's examining, which stage (`direct`/`cross`), and the `pendingQuestion` awaiting objection resolution.
 
-**Objection resolution** (`resolveObjection`): after the examiner asks, the opposing side (NPC or player) may object → `judgeRuling` rules → if sustained, question is struck; else `witnessAnswer` is called.
+**Objection resolution** (`decideObjection`, `resolveQuestion`): after the examiner asks, the opposing side (NPC or player) may object → `judgeRuling` rules → if sustained, question is struck; else `witnessAnswer` is called.
+
+**Failed AI calls**: a trial step only changes state after its call succeeds, so `retry` just clears `error` and calls `run()` again. Keep new steps that way. The objection decision lives in `exam.decision` for the same reason.
 
 ### Agent files (`src/agents/`)
 

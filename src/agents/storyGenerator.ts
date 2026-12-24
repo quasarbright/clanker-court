@@ -1,4 +1,4 @@
-import { chatJSON } from "../llm/openrouter";
+import { chatJSON, SETUP_TIMEOUT_MS } from "../llm/openrouter";
 import type { TrueStory } from "../game/types";
 
 // Generates the rich, self-consistent "true story" of what actually happened.
@@ -69,6 +69,6 @@ export async function generateStory(idea?: string): Promise<TrueStory> {
         "etc. Do NOT say evidence is missing without a specific reason. Vague gaps like 'the " +
         "footage didn't capture the critical moment' with no explanation are not acceptable.",
     },
-  ], { maxTokens: 4000 });
+  ], { maxTokens: 4000, timeoutMs: SETUP_TIMEOUT_MS });
   return story;
 }

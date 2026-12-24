@@ -1,4 +1,4 @@
-import { chatJSON } from "../llm/openrouter";
+import { chatJSON, SETUP_TIMEOUT_MS } from "../llm/openrouter";
 import type { CaseFile, Personas, Role } from "../game/types";
 
 // Creates the judge, jury, and opposing-counsel personas, seeded only with the case file.
@@ -21,7 +21,7 @@ export async function buildPersonas(caseFile: CaseFile, playerRole: Role): Promi
         `\n\nThe human player is the ${playerRole}. The opposing counsel is the ${opposingSide}.\n` +
         'Return JSON: { "judge": string, "jury": string, "opposingCounsel": string }',
     },
-  ]);
+  ], { timeoutMs: SETUP_TIMEOUT_MS });
 
   return personas;
 }

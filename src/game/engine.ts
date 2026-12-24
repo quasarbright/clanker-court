@@ -94,6 +94,7 @@ export function playerInput(state: TrialState): PlayerPrompt | null {
       if (exam.pendingQuestion == null) {
         return me === exam.examiner ? { kind: "question", stage: exam.stage } : null;
       }
+      if (exam.decision) return null; // already decided; the judge or witness is next
       const objector = opposite(exam.examiner);
       return me === objector
         ? { kind: "objection", stage: exam.stage, question: exam.pendingQuestion }
@@ -130,6 +131,7 @@ export function beginExam(state: TrialState, witnessId: string): Partial<TrialSt
     questionCount: 0,
     directSummary: [],
     pendingQuestion: null,
+    decision: null,
   };
   const t = [
     ...state.transcript,
@@ -148,7 +150,7 @@ export function restSide(state: TrialState): Partial<TrialState> {
 export function advanceExam(state: TrialState, exam: Examination): Partial<TrialState> {
   const reachedMax = exam.questionCount >= MAX_QUESTIONS_PER_EXAM;
   if (!reachedMax) {
-    return { exam: { ...exam, pendingQuestion: null } };
+    return { exam: { ...exam, pendingQuestion: null, decision: null } };
   }
   return endStage(state, exam);
 }
@@ -169,6 +171,7 @@ export function endStage(state: TrialState, exam: Examination): Partial<TrialSta
         examiner: crossExaminer,
         questionCount: 0,
         pendingQuestion: null,
+        decision: null,
       },
     };
   }

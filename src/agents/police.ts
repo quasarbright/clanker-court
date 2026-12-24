@@ -1,4 +1,4 @@
-import { chatJSON } from "../llm/openrouter";
+import { chatJSON, SETUP_TIMEOUT_MS } from "../llm/openrouter";
 import type { CaseFile, TrueStory } from "../game/types";
 
 // The police agent decides what the lawyers (and judge/jury) get to know. It produces
@@ -40,7 +40,7 @@ export async function buildCaseFile(story: TrueStory): Promise<CaseFile> {
         "IMPORTANT: The evidence array must include EVERY physical item, recording, or document " +
         "from the true case context. Do not omit any evidence that exists in the story.",
     },
-  ]);
+  ], { timeoutMs: SETUP_TIMEOUT_MS });
 
   return {
     title: file.title || story.title,

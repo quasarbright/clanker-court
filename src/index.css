@@ -152,6 +152,8 @@ ul.facts li { margin: 4px 0; }
 }
 .controls.controls-inline { position: static; }
 .controls h3 { margin: 0 0 10px; }
+.controls.controls-error { border-color: var(--danger); }
+.controls-error p { margin: 0; overflow-wrap: anywhere; }
 
 .busy { color: var(--accent); font-style: italic; }
 .spin { display: inline-block; animation: spin 1.4s linear infinite; }

@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import type { Role, Side, TrialState } from "../game/types";
+import type {
+  Examination,
+  ObjectionDecision,
+  Role,
+  Side,
+  TranscriptEntry,
+  TrialState,
+} from "../game/types";
 import { sideForRole, speakerLabel } from "../game/types";
 import {
   advanceExam,
@@ -43,6 +50,7 @@ interface GameStore extends TrialState {
   submitObjection: (reason: string | null) => Promise<void>;
   reset: () => void;
   dismissError: () => void;
+  retry: () => Promise<void>;
   hostGame: (role: Role) => Promise<void>;
   joinGame: (roomCode: string) => Promise<void>;
   setReady: () => void;
@@ -67,7 +75,8 @@ const initial: TrialState = {
   error: null,
 };
 
-// Extract only serializable TrialState fields for broadcast.
+// Extract only serializable TrialState fields for broadcast. The guest is a player, so the
+// truth stays on the host until the verdict is in, and the witnesses' briefs never leave it.
 function toTrialState(s: TrialState): TrialState {
   return {
     phase: s.phase,
@@ -75,8 +84,8 @@ function toTrialState(s: TrialState): TrialState {
     multiplayerRole: s.multiplayerRole,
     hostReady: s.hostReady,
     guestReady: s.guestReady,
-    trueStory: s.trueStory,
-    briefs: s.briefs,
+    trueStory: s.verdict ? s.trueStory : null,
+    briefs: [],
     caseFile: s.caseFile,
     personas: s.personas,
     transcript: s.transcript,
@@ -120,64 +129,79 @@ export const useGame = create<GameStore>((set, get) => {
     get().multiplayerSend!({ type: "action", name, payload });
   }
 
-  // Resolve a question after an objection decision.
-  async function resolveObjection(reason: string | null) {
+  // Take the next step on a question whose objection decision is in: the judge's ruling if
+  // there's one to make, then the witness's answer (or the question being struck). State only
+  // changes after a call succeeds, so a failed step can simply be run again.
+  async function resolveQuestion(exam: Examination, decision: ObjectionDecision) {
     const s = get();
-    const exam = s.exam!;
-    const examinerLabel = speakerLabel(exam.examiner);
-    const objectorLabel = speakerLabel(opposite(exam.examiner));
-    let transcript = [...s.transcript];
-    let struck = false;
 
-    if (reason) {
-      transcript = [
-        ...transcript,
-        entry("objection", objectorLabel, `Objection — ${objectionLabel(reason)}.`),
-      ];
-      set({ transcript, busy: true, busyLabel: "The judge is ruling..." });
+    if (decision.reason && decision.sustained == null) {
+      set({ busy: true, busyLabel: "The judge is ruling..." });
       const ruling = await judgeRuling(
         s.caseFile!,
         s.personas!.judge,
         exam.stage,
         exam.pendingQuestion!,
-        reason,
+        decision.reason,
         exam.directSummary,
       );
-      struck = ruling.sustained;
-      transcript = [
-        ...transcript,
-        entry(
-          "ruling",
-          "Judge",
-          `${ruling.sustained ? "Sustained" : "Overruled"}. ${ruling.explanation}`,
-        ),
-      ];
+      set({
+        exam: { ...exam, decision: { ...decision, sustained: !!ruling.sustained } },
+        transcript: [
+          ...get().transcript,
+          entry(
+            "ruling",
+            "Judge",
+            `${ruling.sustained ? "Sustained" : "Overruled"}. ${ruling.explanation}`,
+          ),
+        ],
+      });
+      return;
     }
 
-    if (!struck) {
-      set({ transcript, busy: true, busyLabel: `${exam.witnessName} is answering...` });
+    let outcome: TranscriptEntry;
+    if (decision.sustained) {
+      outcome = entry(
+        "system",
+        "Court",
+        `(Question withdrawn — ${speakerLabel(exam.examiner)} moves on.)`,
+      );
+    } else {
+      set({ busy: true, busyLabel: `${exam.witnessName} is answering...` });
       const brief = s.briefs.find((b) => b.poiId === exam.witnessId)!;
       const answer = await witnessAnswer(brief, exam.pendingQuestion!, recentEntries());
-      transcript = [...transcript, entry("answer", exam.witnessName, answer)];
-    } else {
-      transcript = [
-        ...transcript,
-        entry("system", "Court", `(Question withdrawn — ${examinerLabel} moves on.)`),
-      ];
+      outcome = entry("answer", exam.witnessName, answer);
     }
 
-    const directSummary =
-      exam.stage === "direct"
-        ? [...exam.directSummary, exam.pendingQuestion!]
-        : exam.directSummary;
+    const transcript = [...get().transcript, outcome];
     const updatedExam = {
       ...exam,
       questionCount: exam.questionCount + 1,
-      directSummary,
+      directSummary:
+        exam.stage === "direct"
+          ? [...exam.directSummary, exam.pendingQuestion!]
+          : exam.directSummary,
     };
-    const stateWithExam = { ...get(), transcript, exam: updatedExam };
-    const adv = advanceExam(stateWithExam, updatedExam);
+    const adv = advanceExam({ ...get(), transcript, exam: updatedExam }, updatedExam);
     set({ transcript, busy: false, busyLabel: "", ...adv });
+  }
+
+  // Record the opposing lawyer's decision on the pending question. run() takes it from there.
+  function decideObjection(reason: string | null) {
+    const exam = get().exam!;
+    set({
+      exam: { ...exam, decision: { reason, sustained: null } },
+      transcript: reason
+        ? [
+            ...get().transcript,
+            entry(
+              "objection",
+              speakerLabel(opposite(exam.examiner)),
+              `Objection — ${objectionLabel(reason)}.`,
+            ),
+          ]
+        : get().transcript,
+    });
   }
 
   // Perform one automatic (NPC / auto) step based on current state.
@@ -255,9 +279,13 @@ export const useGame = create<GameStore>((set, get) => {
         }
         return false;
       }
+      if (exam.decision) {
+        await resolveQuestion(exam, exam.decision);
+        return false;
+      }
       set({ busy: true, busyLabel: `${speakerLabel(opposite(exam.examiner))} is considering an objection...` });
       const dec = await counselObjection(npcCtx(), exam.stage, exam.pendingQuestion, s.transcript);
-      await resolveObjection(dec.object ? dec.reason : null);
+      decideObjection(dec.object ? dec.reason : null);
       return false;
     }
 
@@ -302,6 +330,7 @@ export const useGame = create<GameStore>((set, get) => {
       case "restAsCaller": store.restAsCaller(); break;
       case "askQuestion": store.askQuestion(msg.payload.text as string); break;
       case "noFurtherQuestions": store.noFurtherQuestions(); break;
+      case "retry": store.retry(); break;
       case "submitObjection": store.submitObjection(msg.payload.reason as string | null); break;
     }
   }
@@ -392,7 +421,8 @@ export const useGame = create<GameStore>((set, get) => {
           return;
         }
         const s = get();
-        const side = sideForRole(s.playerRole);
+        // The speaker comes from the phase: on the host this also runs for the guest's statements.
+        const side: Side = s.phase.startsWith("prosecution") ? "prosecution" : "defense";
         const kind = s.phase.includes("Closing") ? "closing" : "opening";
         set(appendStatement(s, side, kind, text.trim()));
         await run();
@@ -453,7 +483,7 @@ export const useGame = create<GameStore>((set, get) => {
           sendToHost("submitObjection", { reason });
           return;
         }
-        await resolveObjection(reason);
+        decideObjection(reason);
         await run();
       }) as Promise<void>,
 
@@ -477,5 +507,18 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     dismissError: () => set({ error: null }),
+
+    // Resume the trial at the step whose AI call failed.
+    retry: () =>
+      withError(async () => {
+        if (get().multiplayerRole === "guest") {
+          sendToHost("retry");
+          return;
+        }
+        // Both players can press it, so ignore a second press.
+        if (!get().error || get().busy) return;
+        set({ error: null });
+        await run();
+      }) as Promise<void>,
   };
 });

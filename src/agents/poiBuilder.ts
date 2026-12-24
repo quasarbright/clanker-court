@@ -1,4 +1,4 @@
-import { chatJSON } from "../llm/openrouter";
+import { chatJSON, SETUP_TIMEOUT_MS } from "../llm/openrouter";
 import type { POI, POIBrief, TrueStory } from "../game/types";
 
 // Builds a single POI's first-person knowledge brief. Crucially, this is the agent
@@ -45,7 +45,7 @@ export async function buildBrief(story: TrueStory, poi: POI): Promise<POIBrief> 
         "in the character's natural voice — written as how they would remember and describe events, " +
         "not as rules or instructions.",
     },
-  ]);
+  ], { timeoutMs: SETUP_TIMEOUT_MS });
 
   return {
     poiId: poi.id,

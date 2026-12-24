@@ -87,9 +87,23 @@ export interface ChatOptions {
   jsonMode?: boolean;
   model?: string;
   maxTokens?: number;
+  timeoutMs?: number;
 }
 
+// A call that never answers would otherwise leave the game waiting forever.
+const DEFAULT_TIMEOUT_MS = 60_000;
+// Case generation writes far more text than a trial turn, so it gets longer.
+export const SETUP_TIMEOUT_MS = 180_000;
+
 export class OpenRouterError extends Error {}
+
+// The connection dropped, or the timeout fired, either before or while the reply arrived.
+function connectionError(e: unknown): OpenRouterError {
+  if ((e as Error).name === "TimeoutError") {
+    return new OpenRouterError("The AI took too long to answer.");
+  }
+  return new OpenRouterError(`Network error reaching OpenRouter: ${(e as Error).message}`);
+}
 
 export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
   if (DEV_BYPASS) {
@@ -122,9 +136,10 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
         "X-Title": "Clanker Court",
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (e) {
-    throw new OpenRouterError(`Network error reaching OpenRouter: ${(e as Error).message}`);
+    throw connectionError(e);
   }
 
   if (!res.ok) {
@@ -141,7 +156,12 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
     throw new OpenRouterError(`OpenRouter error ${res.status}: ${detail}`);
   }
 
-  const data = await res.json();
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    throw connectionError(e);
+  }
   const text: string | undefined = data?.choices?.[0]?.message?.content;
   if (typeof text !== "string") {
     throw new OpenRouterError("OpenRouter returned an unexpected response shape.");
@@ -166,7 +186,10 @@ function extractJSON(raw: string): unknown {
     return JSON.parse(slice);
   } catch (e) {
     console.error("[openrouter] Raw model output that failed to parse:\n", raw);
-    throw new OpenRouterError(`Failed to parse model JSON: ${(e as Error).message}`);
+    // The parser's message can quote the reply, which may hold the hidden truth, so keep it out
+    // of the error: errors are shown on screen and sent to the other player.
+    console.error(e);
+    throw new OpenRouterError("The AI's reply came back garbled.");
   }
 }
 
