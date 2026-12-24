@@ -295,7 +295,7 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
     who = entry.speaker === mySpeaker ? `${entry.speaker} (You)` : entry.speaker;
     sub = subtitle(entry, layout !== "wide");
   }
-  if (error && caughtUp) {
+  if (error && caughtUp && (!entry || play.done)) {
     if (!entry) {
       who = "The Trial Is Paused";
       blank = <p className="text">{error}</p>;

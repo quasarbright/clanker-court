@@ -253,7 +253,7 @@ ul.facts li { margin: 4px 0; }
 .ctl-reasons .objection { display: flex; flex-direction: column; justify-content: center; gap: 1px; text-align: left; padding: 5px 10px; min-height: 58px; }
 .ctl-reasons .objection span { color: var(--ink); font-weight: 500; font-size: 0.875rem; line-height: 1.15; }
 .ctl-reasons .objection strong { font-size: 0.95rem; }
-.ctl-statement { flex-direction: column; flex: 1 1 auto; }
+.ctl-statement { flex-direction: column; flex: 1 1 auto; padding-top: 4px; }
 .ctl-statement textarea { flex: 1 1 auto; min-height: 104px; max-height: 40dvh; }
 .ctl-statement button { align-self: flex-end; }
 .ctl-call { flex-direction: column; min-height: 0; flex: 1 1 auto; }
@@ -291,7 +291,7 @@ ul.facts li { margin: 4px 0; }
 
 /* Phone with the keyboard up: the last line, the text field and its buttons, and a strip of room */
 .court.typing .hud { display: none; }
-.court.typing .box { min-height: 0; bottom: 6px; padding: 10px; gap: 4px; }
+.court.typing .box { min-height: 0; max-height: calc(100% - 36px); bottom: 6px; padding: 10px; gap: 4px; }
 .court.typing header { flex-direction: row; }
 .court.typing header span, .court.typing .ctl .hint { display: none; }
 .court.typing .box h2 { font-size: 1.0625rem; }
@@ -317,6 +317,7 @@ ul.facts li { margin: 4px 0; }
 .court.side .witnesses button { min-height: 56px; }
 .court.side .witnesses img, .court.side .no-portrait { width: 44px; height: 44px; }
 .court.side .ctl-statement { min-height: 0; }
+.court.side.typing .box { max-height: none; bottom: 0; }
 .court.side .ctl-statement textarea { flex: 1 1 0; min-height: 0; max-height: none; }
 
 /* Objection!, Sustained, Not Guilty */
