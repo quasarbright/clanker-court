@@ -22,7 +22,7 @@ Fully static React/TypeScript/Vite SPA. All LLM calls go from the browser direct
 
 `generateCase` in `gameStore.ts` runs four sequential LLM calls:
 
-1. **`storyGenerator`** → `TrueStory` — the canonical ground truth (crime, POIs, evidence, `groundTruthGuilty`). This is the only place the full truth exists.
+1. **`storyGenerator`** → `TrueStory` — the canonical ground truth (crime, POIs, evidence, `groundTruthGuilty`). This is the only place the full truth exists. Both lawyers read `role`, `publicRecord` and evidence `description`, so `src/game/spoilers.ts` checks those; the truth goes in `crime`, `timeline`, `secret` and `truth`, which must never reach the `police` agent.
 2. **`poiBuilder`** → `POIBrief[]` — one first-person memory narrative per POI, constructed from only what they could witness. Witness agents receive *only their own brief* — the `TrueStory` never reaches them.
 3. **`police`** → `CaseFile` — the redacted dossier both lawyers receive: known facts, open questions, evidence list. No access to `groundTruthGuilty`.
 4. **`court`** → `Personas` — judge, jury, and opposing counsel personas seeded from the `CaseFile`.
