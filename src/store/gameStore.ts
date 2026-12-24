@@ -29,7 +29,7 @@ import { judgeRuling } from "../agents/judge";
 import { witnessAnswer } from "../agents/witness";
 import { juryVerdict } from "../agents/jury";
 import { objectionLabel } from "../game/objections";
-import { OpenRouterError } from "../llm/openrouter";
+import { errorForGuest, OpenRouterError } from "../llm/openrouter";
 import { createRoom, joinRoom } from "../multiplayer/peer";
 
 interface GameStore extends TrialState {
@@ -94,7 +94,7 @@ function toTrialState(s: TrialState): TrialState {
     verdict: s.verdict,
     busy: s.busy,
     busyLabel: s.busyLabel,
-    error: s.error,
+    error: errorForGuest(s.error),
   };
 }
 

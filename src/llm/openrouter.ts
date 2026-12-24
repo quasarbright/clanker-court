@@ -97,6 +97,16 @@ export const SETUP_TIMEOUT_MS = 180_000;
 
 export class OpenRouterError extends Error {}
 
+const KEY_REJECTED = "OpenRouter rejected the API key. Change it in Settings, then try again.";
+const OUT_OF_CREDITS = "The OpenRouter account is out of credits. Add credits, then try again.";
+
+// The same error worded for the joining player, who can't fix the host's OpenRouter account.
+export function errorForGuest(error: string | null): string | null {
+  if (error === KEY_REJECTED) return "The host's OpenRouter key was rejected.";
+  if (error === OUT_OF_CREDITS) return "The host's OpenRouter account is out of credits.";
+  return error;
+}
+
 // The connection dropped, or the timeout fired, either before or while the reply arrived.
 function connectionError(e: unknown): OpenRouterError {
   if ((e as Error).name === "TimeoutError") {
@@ -150,9 +160,9 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
     } catch {
       detail = await res.text().catch(() => "");
     }
-    if (res.status === 401) throw new OpenRouterError("Invalid OpenRouter API key (401).");
-    if (res.status === 402) throw new OpenRouterError("Insufficient OpenRouter credits (402).");
-    if (res.status === 429) throw new OpenRouterError("Rate limited by OpenRouter (429). Try again shortly.");
+    if (res.status === 401) throw new OpenRouterError(KEY_REJECTED);
+    if (res.status === 402) throw new OpenRouterError(OUT_OF_CREDITS);
+    if (res.status === 429) throw new OpenRouterError("OpenRouter is limiting requests. Wait a minute, then try again.");
     throw new OpenRouterError(`OpenRouter error ${res.status}: ${detail}`);
   }
 
@@ -189,7 +199,7 @@ function extractJSON(raw: string): unknown {
     // The parser's message can quote the reply, which may hold the hidden truth, so keep it out
     // of the error: errors are shown on screen and sent to the other player.
     console.error(e);
-    throw new OpenRouterError("The AI's reply came back garbled.");
+    throw new OpenRouterError("The AI's reply couldn't be read.");
   }
 }
 
