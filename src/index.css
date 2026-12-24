@@ -228,6 +228,7 @@ ul.facts li { margin: 4px 0; }
 
 .ctl { flex: none; display: flex; gap: 8px; align-items: stretch; margin-top: auto; }
 .ctl .hint { margin: 0; color: #d3c3a6; font-size: 1rem; flex: 1 0 100%; }
+.ctl-end button { flex: none; white-space: nowrap; }
 .ctl-end { justify-content: flex-end; align-items: center; }
 .ctl-end .busy, .ctl-end .error { margin-right: auto; }
 .ctl-ask { flex-wrap: wrap; }
@@ -266,6 +267,8 @@ ul.facts li { margin: 4px 0; }
 .court.narrow .ctl-ask button, .court.side .ctl-ask button { flex: 1 1 auto; }
 .court.narrow .ctl-statement button, .court.side .ctl-statement button,
 .court.narrow .ctl-call > button, .court.side .ctl-call > button { align-self: stretch; }
+.box:has(.ctl-reasons) header span { display: none; }
+.box:has(.ctl-reasons) .text { font-size: 1.125rem; line-height: 1.3; }
 .court.narrow .witnesses { grid-template-columns: 1fr 1fr; }
 .court.narrow .witnesses button { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px 8px; }
 .court.narrow .witnesses .who span { font-size: 0.875rem; }

@@ -20,13 +20,13 @@ interface Camera {
   fit: [w: number, h: number];
 }
 const VIEWS: Record<View, Camera> = {
-  wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [11.6, 5.86] },
+  wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [13.4, 5.86] },
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
   witness: { from: [0.9, 2.8, 0.85], at: [3.6, 2.38, -1.95], fit: [2.5, 2.4] },
   prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
   defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
   jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.6, -2.2], fit: [4.7, 2.75] },
-  statement: { from: [0.8, 3.2, -1.5], at: [-4.35, 2.32, -1.35], fit: [5.2, 3.2] },
+  statement: { from: [0.8, 3.2, -1.5], at: [-4.35, 2.32, -1.35], fit: [6.6, 3.2] },
   address: { from: [-3.1, 2.7, -2.0], at: [-3.9, 2.1, 0.6], fit: [2.4, 2.4] },
 };
 
@@ -153,6 +153,8 @@ export class Stage {
     const cut = !before || before.addressing !== shot.addressing || before.witnessId !== shot.witnessId;
     for (const who of ["prosecutor", "defense"] as const) {
       this.pose(this.people[who], shot.poses[who] ?? "rest");
+      // During a statement the other lawyer would only be a shoulder behind the one talking.
+      this.people[who].root.visible = !shot.addressing || shot.addressing === who;
     }
     this.jurors.forEach((j, i) => j.turnHead(shot.juryTalks ? (i % 2 ? -0.62 : 0.62) : this.view === "wide" ? 0.18 : 0));
     if (shot.gavel && !before?.gavel) this.swing = { robot: this.people.judge, start: performance.now() + 250, kind: "gavel" };
@@ -343,8 +345,6 @@ export class Stage {
       to.at.y += 0.22;
       to.fit[1] += 0.2;
     }
-    // A tall, narrow picture steps back until the whole jury box is in it.
-    if (this.view === "wide" && this.narrow) to.fit[0] = 13.4;
     if (cut || !this.aim || reducedMotion()) {
       this.tween = null;
       this.aim = to;
