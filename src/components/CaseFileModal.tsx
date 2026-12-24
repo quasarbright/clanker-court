@@ -1,40 +1,20 @@
 import type { CaseFile } from "../game/types";
+import { CloseIcon } from "./Icons";
+import { useEscape } from "./useEscape";
 
 export function CaseFileModal({ caseFile, onClose }: { caseFile: CaseFile; onClose: () => void }) {
+  useEscape(onClose);
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="panel stack"
-        style={{
-          position: "relative",
-          width: "min(860px, 95vw)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          onClick={onClose}
-          style={{
-            position: "sticky",
-            top: 0,
-            alignSelf: "flex-end",
-            zIndex: 10,
-            padding: "4px 10px",
-            fontSize: "1rem",
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
-
-        <div>
-          <span className="tag">Police case file</span>
-          <h2 style={{ marginTop: 6 }}>{caseFile.title}</h2>
-          <p className="muted">
-            Charge against {caseFile.defendant.name}: <strong>{caseFile.charge}</strong>
-          </p>
+      <div className="panel sheet" role="dialog" aria-label="Case file" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <h2>{caseFile.title}</h2>
+          <button className="icon" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </div>
+        <div className="sheet-body stack">
+        <p style={{ margin: 0 }}>
+          Charge against {caseFile.defendant.name}: <strong>{caseFile.charge}</strong>
+        </p>
 
         <div className="card"><p style={{ margin: 0 }}>{caseFile.summary}</p></div>
 
@@ -74,10 +54,11 @@ export function CaseFileModal({ caseFile, onClose }: { caseFile: CaseFile; onClo
           <div className="stack">
             {caseFile.witnesses.map((w) => (
               <div key={w.id} className="card">
-                <strong>{w.name}</strong> — <span className="muted">{w.role}</span>
+                <strong>{w.name}</strong>, <span className="muted">{w.role}</span>
               </div>
             ))}
           </div>
+        </div>
         </div>
       </div>
     </div>

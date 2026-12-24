@@ -16,7 +16,7 @@ export function VerdictScreen() {
       <div className="center">
         <span className="tag">Verdict</span>
         <h1>{verdict.guilty ? "GUILTY" : "NOT GUILTY"}</h1>
-        <p className="muted">{caseFile?.defendant.name} — {caseFile?.charge}</p>
+        <p className="muted">{caseFile?.defendant.name}, charged with {caseFile?.charge}</p>
         <p style={{ fontSize: "1.2rem", fontWeight: 600, color: outcomeColor, margin: "8px 0 0" }}>
           {outcomeLabel}
         </p>
@@ -72,7 +72,7 @@ export function VerdictScreen() {
                 <div key={p.id} className="card">
                   <div className="row" style={{ marginBottom: 4 }}>
                     <strong>{p.name}</strong>
-                    <span className="muted">— {p.role}</span>
+                    <span className="muted">{p.role}</span>
                     {p.isDefendant && <span className="tag">defendant</span>}
                   </div>
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -87,7 +87,7 @@ export function VerdictScreen() {
 
       <div className="center">
         <button className="primary" onClick={() => reset()}>
-          New case
+          New Case
         </button>
       </div>
     </div>

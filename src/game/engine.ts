@@ -4,6 +4,7 @@ import {
   speakerLabel,
 } from "./types";
 import type {
+  EntryContext,
   Examination,
   ExamStage,
   Phase,
@@ -59,11 +60,22 @@ export function entry(
   kind: TranscriptKind,
   speaker: string,
   text: string,
+  extra: Pick<TranscriptEntry, "at" | "outcome"> = {},
 ): TranscriptEntry {
   const id = typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
-  return { id, kind, speaker, text };
+  return { id, kind, speaker, text, ...extra };
+}
+
+export function contextOf(exam: Examination, moment?: EntryContext["moment"]): EntryContext {
+  return {
+    witnessId: exam.witnessId,
+    witnessName: exam.witnessName,
+    stage: exam.stage,
+    question: exam.questionCount + 1,
+    ...(moment && { moment }),
+  };
 }
 
 // What the human player must do right now. null means an automatic agent step is due.
@@ -135,7 +147,7 @@ export function beginExam(state: TrialState, witnessId: string): Partial<TrialSt
   };
   const t = [
     ...state.transcript,
-    entry("system", "Court", `The ${caller} calls ${name} to the stand.`),
+    entry("system", "Court", `The ${caller} calls ${name} to the stand.`, { at: contextOf(exam, "called") }),
   ];
   return { exam, transcript: t };
 }
@@ -159,26 +171,24 @@ export function advanceExam(state: TrialState, exam: Examination): Partial<Trial
 export function endStage(state: TrialState, exam: Examination): Partial<TrialState> {
   if (exam.stage === "direct") {
     const crossExaminer = opposite(exam.examiner);
+    const cross: Examination = {
+      ...exam,
+      stage: "cross",
+      examiner: crossExaminer,
+      questionCount: 0,
+      pendingQuestion: null,
+      decision: null,
+    };
     const t = [
       ...state.transcript,
-      entry("system", "Court", `Cross-examination of ${exam.witnessName} begins.`),
+      entry("system", "Court", `Cross-examination of ${exam.witnessName} begins.`, { at: contextOf(cross, "cross") }),
     ];
-    return {
-      transcript: t,
-      exam: {
-        ...exam,
-        stage: "cross",
-        examiner: crossExaminer,
-        questionCount: 0,
-        pendingQuestion: null,
-        decision: null,
-      },
-    };
+    return { transcript: t, exam: cross };
   }
   // cross finished
   const t = [
     ...state.transcript,
-    entry("system", "Court", `${exam.witnessName} is excused.`),
+    entry("system", "Court", `${exam.witnessName} is excused.`, { at: contextOf(exam, "excused") }),
   ];
   return {
     transcript: t,

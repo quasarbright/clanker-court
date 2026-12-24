@@ -37,14 +37,13 @@ export function SetupScreen() {
   if (multiplayerRole === "guest") {
     return (
       <div className="stack">
-        <div className="center"><h1>⚖️ Clanker Court</h1></div>
+        <div className="center"><h1>Clanker Court</h1></div>
         <div className="panel stack">
           <p className="muted" style={{ fontSize: "0.85rem" }}>
             You are playing as <strong>{playerRole}</strong>.
           </p>
           <p className="busy">
-            <span className="spin">⏳</span>{" "}
-            {busy ? busyLabel : "Waiting for host to generate the case..."}
+            <i className="spinner" />{busy ? busyLabel : "Waiting for host to generate the case..."}
           </p>
         </div>
       </div>
@@ -56,7 +55,7 @@ export function SetupScreen() {
   if (screen === "host" && multiplayerRole === "host" && !guestConnected) {
     return (
       <div className="stack">
-        <div className="center"><h1>⚖️ Clanker Court</h1></div>
+        <div className="center"><h1>Clanker Court</h1></div>
         <div className="panel stack" style={{ alignItems: "center" }}>
           <p>Have your opponent scan or open this link:</p>
           {roomCode && (
@@ -65,9 +64,9 @@ export function SetupScreen() {
             </div>
           )}
           <button onClick={copyLink} style={{ marginTop: 4 }}>
-            {copied ? "✓ Link copied!" : "Copy join link"}
+            {copied ? "Link Copied" : "Copy Join Link"}
           </button>
-          <p className="busy"><span className="spin">⏳</span> Waiting for opponent to join...</p>
+          <p className="busy"><i className="spinner" />Waiting for opponent to join...</p>
         </div>
       </div>
     );
@@ -89,7 +88,7 @@ export function SetupScreen() {
           }} />
         )}
         <div className="center">
-          <h1>⚖️ Clanker Court</h1>
+          <h1>Clanker Court</h1>
           <p style={{ color: "var(--accent)", fontSize: "0.9rem" }}>Opponent connected!</p>
         </div>
         <div className="panel stack">
@@ -106,7 +105,7 @@ export function SetupScreen() {
             {!prompt && (
               <div className="row" style={{ marginTop: 8, gap: 6 }}>
                 {SUGGESTIONS.map((s) => (
-                  <button key={s} style={{ fontSize: "0.8rem", padding: "4px 10px" }}
+                  <button key={s} className="small"
                     disabled={busy} onClick={() => setPrompt(s)}>{s}</button>
                 ))}
               </div>
@@ -114,10 +113,10 @@ export function SetupScreen() {
           </div>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="primary" onClick={handleGenerate} disabled={busy}>
-              {busy ? "Working..." : "Generate case"}
+              {busy ? "Working..." : "Generate Case"}
             </button>
           </div>
-          {busy && <p className="busy"><span className="spin">⏳</span> {busyLabel}</p>}
+          {busy && <p className="busy"><i className="spinner" />{busyLabel}</p>}
         </div>
       </div>
     );
@@ -129,7 +128,7 @@ export function SetupScreen() {
     return (
       <div className="stack">
         <div className="center">
-          <h1>⚖️ Clanker Court</h1>
+          <h1>Clanker Court</h1>
           <p className="muted">
             An LLM-powered trial. You're the attorney; the witnesses, opposing counsel, judge,
             and jury are all AI. Generate a case and take it to trial.
@@ -138,11 +137,11 @@ export function SetupScreen() {
         <div className="panel stack">
           <button className="primary" style={{ fontSize: "1.05rem", padding: "14px" }}
             onClick={() => setScreen("solo")}>
-            Solo — play vs AI
+            Solo, Against AI
           </button>
           <button style={{ fontSize: "1.05rem", padding: "14px" }}
             onClick={() => setScreen("host")}>
-            Host a multiplayer game
+            Host a Multiplayer Game
           </button>
         </div>
       </div>
@@ -176,7 +175,7 @@ export function SetupScreen() {
       )}
 
       <div className="center">
-        <h1>⚖️ Clanker Court</h1>
+        <h1>Clanker Court</h1>
         {isHost && (
           <p className="muted">Pick your side, then create a room. Your opponent joins via QR code or link.</p>
         )}
@@ -188,7 +187,7 @@ export function SetupScreen() {
           <div className="row">
             <button className={playerRole === "defense" ? "primary" : ""}
               onClick={() => setRole("defense")} disabled={busy}>
-              Defense attorney
+              Defense Attorney
             </button>
             <button className={playerRole === "prosecutor" ? "primary" : ""}
               onClick={() => setRole("prosecutor")} disabled={busy}>
@@ -216,7 +215,7 @@ export function SetupScreen() {
             {!prompt && (
               <div className="row" style={{ marginTop: 8, gap: 6 }}>
                 {SUGGESTIONS.map((s) => (
-                  <button key={s} style={{ fontSize: "0.8rem", padding: "4px 10px" }}
+                  <button key={s} className="small"
                     disabled={busy} onClick={() => setPrompt(s)}>{s}</button>
                 ))}
               </div>
@@ -229,11 +228,11 @@ export function SetupScreen() {
           <button className="primary"
             onClick={isHost ? handleCreateRoom : handleGenerateSolo}
             disabled={busy}>
-            {busy ? "Working..." : isHost ? "Create room" : "Generate case"}
+            {busy ? "Working..." : isHost ? "Create Room" : "Generate Case"}
           </button>
         </div>
 
-        {busy && <p className="busy"><span className="spin">⏳</span> {busyLabel}</p>}
+        {busy && <p className="busy"><i className="spinner" />{busyLabel}</p>}
       </div>
     </div>
   );

@@ -153,7 +153,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
   }
 
   if (!res.ok) {
-    let detail = "";
+    let detail: string;
     try {
       const j = await res.json();
       detail = j?.error?.message ?? JSON.stringify(j);

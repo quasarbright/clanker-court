@@ -13,6 +13,7 @@ import {
   appendStatement,
   beginExam,
   callerForPhase,
+  contextOf,
   endStage,
   entry,
   opposite,
@@ -66,6 +67,7 @@ const initial: TrialState = {
   briefs: [],
   caseFile: null,
   personas: null,
+  looks: {},
   transcript: [],
   calledWitnessIds: [],
   exam: null,
@@ -88,6 +90,7 @@ function toTrialState(s: TrialState): TrialState {
     briefs: [],
     caseFile: s.caseFile,
     personas: s.personas,
+    looks: s.looks,
     transcript: s.transcript,
     calledWitnessIds: s.calledWitnessIds,
     exam: s.exam,
@@ -96,6 +99,12 @@ function toTrialState(s: TrialState): TrialState {
     busyLabel: s.busyLabel,
     error: errorForGuest(s.error),
   };
+}
+
+// The judge often opens with the ruling again ("Overruled. The witness may answer.").
+function withoutRuling(explanation: string): string {
+  const rest = (explanation ?? "").replace(/^\s*(objection\s+)?(is\s+)?(sustained|overruled)\s*[.,;:!—-]+\s*/i, "");
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 // Subscription cleanup for host broadcast.
@@ -152,7 +161,8 @@ export const useGame = create<GameStore>((set, get) => {
           entry(
             "ruling",
             "Judge",
-            `${ruling.sustained ? "Sustained" : "Overruled"}. ${ruling.explanation}`,
+            `${ruling.sustained ? "Sustained" : "Overruled"}. ${withoutRuling(ruling.explanation)}`.trim(),
+            { at: contextOf(exam), outcome: ruling.sustained ? "sustained" : "overruled" },
           ),
         ],
       });
@@ -164,13 +174,14 @@ export const useGame = create<GameStore>((set, get) => {
       outcome = entry(
         "system",
         "Court",
-        `(Question withdrawn — ${speakerLabel(exam.examiner)} moves on.)`,
+        `The question is withdrawn. The ${exam.examiner} moves on.`,
+        { at: contextOf(exam) },
       );
     } else {
       set({ busy: true, busyLabel: `${exam.witnessName} is answering...` });
       const brief = s.briefs.find((b) => b.poiId === exam.witnessId)!;
       const answer = await witnessAnswer(brief, exam.pendingQuestion!, recentEntries());
-      outcome = entry("answer", exam.witnessName, answer);
+      outcome = entry("answer", exam.witnessName, answer, { at: contextOf(exam) });
     }
 
     const transcript = [...get().transcript, outcome];
@@ -197,7 +208,8 @@ export const useGame = create<GameStore>((set, get) => {
             entry(
               "objection",
               speakerLabel(opposite(exam.examiner)),
-              `Objection — ${objectionLabel(reason)}.`,
+              `Objection. ${objectionLabel(reason)}.`,
+              { at: contextOf(exam) },
             ),
           ]
         : get().transcript,
@@ -220,6 +232,7 @@ export const useGame = create<GameStore>((set, get) => {
             "verdict",
             "Jury",
             `We find the defendant ${v.guilty ? "GUILTY" : "NOT GUILTY"}. ${v.rationale}`,
+            { outcome: v.guilty ? "guilty" : "notGuilty" },
           ),
         ],
         busy: false,
@@ -273,7 +286,7 @@ export const useGame = create<GameStore>((set, get) => {
             exam: { ...exam, pendingQuestion: res.question },
             transcript: [
               ...get().transcript,
-              entry("question", speakerLabel(exam.examiner), res.question),
+              entry("question", speakerLabel(exam.examiner), res.question, { at: contextOf(exam) }),
             ],
           });
         }
@@ -404,8 +417,8 @@ export const useGame = create<GameStore>((set, get) => {
         set({ briefs, busyLabel: "Compiling the police case file..." });
         const caseFile = await buildCaseFile(story);
         set({ caseFile, busyLabel: "Seating the court..." });
-        const personas = await buildPersonas(caseFile, get().playerRole);
-        set({ personas, phase: "caseFile", busy: false, busyLabel: "" });
+        const { personas, looks } = await buildPersonas(caseFile, get().playerRole);
+        set({ personas, looks, phase: "caseFile", busy: false, busyLabel: "" });
       }) as Promise<void>,
 
     startTrial: () =>
@@ -460,7 +473,7 @@ export const useGame = create<GameStore>((set, get) => {
           exam: { ...exam, pendingQuestion: text.trim() },
           transcript: [
             ...s.transcript,
-            entry("question", speakerLabel(exam.examiner), text.trim()),
+            entry("question", speakerLabel(exam.examiner), text.trim(), { at: contextOf(exam) }),
           ],
         });
         await run();

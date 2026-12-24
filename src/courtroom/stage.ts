@@ -1,0 +1,449 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Look, Looks } from "../game/looks";
+import { buildLooks } from "../game/looks";
+import type { Character, FaceName, Pose } from "./characters";
+import { DEFENDANT, DEFENSE, JUDGE, JURORS, PROSECUTOR, witnessCharacter } from "./characters";
+import { Robot } from "./robot";
+import type { RobotOptions } from "./robot";
+import type { Lawyer, Seat, Shot, View } from "./direct";
+import { JURY_BOX, buildRoom } from "./room";
+import type { Vec } from "./bake";
+
+// ---- Cameras ----
+
+interface Camera {
+  from: Vec;
+  at: Vec;
+  // How much of the room, in meters around `at`, has to fit in the part of the screen the
+  // controls don't cover. The lens is chosen to fit it, so a view works at any window shape.
+  fit: [w: number, h: number];
+}
+const VIEWS: Record<View, Camera> = {
+  wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [11.6, 5.86] },
+  judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
+  witness: { from: [0.9, 2.8, 0.85], at: [3.6, 2.38, -1.95], fit: [2.5, 2.4] },
+  prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
+  defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
+  jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.6, -2.2], fit: [4.7, 2.75] },
+  statement: { from: [0.8, 3.2, -1.5], at: [-4.35, 2.32, -1.35], fit: [5.2, 3.2] },
+  address: { from: [-3.1, 2.7, -2.0], at: [-3.9, 2.1, 0.6], fit: [2.4, 2.4] },
+};
+
+// ---- Places ----
+
+interface Place { at: Vec; yaw: number; closeYaw?: number; scale: number }
+const PLACES = {
+  judge: { at: [0, 1.12, -3.45], yaw: 0, scale: 1.2 },
+  stand: { at: [3.45, 0.3, -2.05], yaw: -0.3, closeYaw: -0.74, scale: 1 },
+  prosecutor: { at: [-4.25, 0, 2.9], yaw: 0.75, closeYaw: 1.0, scale: 1.06 },
+  defense: { at: [4.1, 0, 1.25], yaw: -0.7, closeYaw: -1.0, scale: 1.04 },
+  defendant: { at: [5.2, -0.3, 2.2], yaw: -0.75, closeYaw: -1.15, scale: 0.95 },
+  floor: { at: [-3.9, 0, 0.6], yaw: 2.95, scale: 1.05 }, // in front of the jury
+} satisfies Record<string, Place>;
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const MOVE_MS = 700;
+
+export interface Rect { x: number; y: number; w: number; h: number }
+interface Aim { from: THREE.Vector3; at: THREE.Vector3; fit: [number, number]; frame: Rect }
+
+export class Stage {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
+  private portraits = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(24, 1, 0.1, 20) };
+  private people: Record<"judge" | "defendant" | Lawyer, Robot>;
+  private jurors: Robot[] = [];
+  private witnesses = new Map<string, Robot>();
+  private looks: Looks = {};
+  private defendantId = "";
+  private shot: Shot | null = null;
+  private narrow = false;
+  private size = { w: 1, h: 1 };
+  private frame: Rect = { x: 0, y: 0, w: 1, h: 1 };
+  private aim: Aim | null = null; // where the camera is now
+  private tween: { start: number; from: Aim; to: Aim; yaws: [Robot, number, number][] } | null = null;
+  private swing: { robot: Robot; start: number; kind: "raise" | "gavel" } | null = null;
+  private raf = 0;
+  private timers = { talk: 0, blink: 0 };
+  private talking = false;
+  private pixelRatio: number;
+  private frames: number[] = [];
+  private gone = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    const r = this.renderer;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.autoUpdate = false;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = 0.86;
+    // Phones report 3, which triples the work for a difference nobody sees at that size.
+    this.pixelRatio = Math.min(devicePixelRatio || 1, 2);
+    r.setPixelRatio(this.pixelRatio);
+    canvas.addEventListener("webglcontextrestored", this.onRestored);
+
+    this.scene.background = this.portraits.scene.background = new THREE.Color("#e9dcc0");
+    this.light(this.scene, true);
+    this.light(this.portraits.scene, false);
+    this.scene.add(buildRoom());
+
+    this.people = {
+      judge: this.seat(JUDGE, PLACES.judge, { legs: false }),
+      prosecutor: this.seat(PROSECUTOR, PLACES.prosecutor),
+      defense: this.seat(DEFENSE, PLACES.defense, { pointsLeft: true }),
+      defendant: this.seat(DEFENDANT, PLACES.defendant),
+    };
+    this.people.judge.setPose("gavel");
+    this.people.judge.turnHead(0, 0.08);
+
+    const box = new THREE.Group();
+    box.position.set(...JURY_BOX.position);
+    box.rotation.y = JURY_BOX.yaw;
+    this.scene.add(box);
+    JURORS.forEach((c, i) => {
+      const back = i >= 4;
+      const j = new Robot(c, { legs: false, arms: false });
+      // The back row sits higher and between the front row's heads, so every face shows.
+      j.root.position.set(-1.7 + (i % 4) * 1.04 + (back ? 0.28 : 0), back ? 1.0 : 0.22, back ? -1.05 : -0.02);
+      j.root.scale.setScalar(0.84);
+      box.add(j.root);
+      this.jurors.push(j);
+    });
+    this.scheduleBlink();
+  }
+
+  // ---- What the game calls ----
+
+  setCase(looks: Looks, defendantId: string) {
+    this.looks = looks;
+    this.defendantId = defendantId;
+    for (const w of this.witnesses.values()) w.dispose();
+    this.witnesses.clear();
+  }
+
+  resize(w: number, h: number) {
+    if (w === this.size.w && h === this.size.h) return;
+    this.size = { w, h };
+    this.renderer.setSize(w, h, false);
+    this.invalidate();
+  }
+
+  // The part of the screen that isn't covered by controls. The view recenters itself in it.
+  setFrame(frame: Rect) {
+    const f = this.frame;
+    if (f.x === frame.x && f.y === frame.y && f.w === frame.w && f.h === frame.h) return;
+    const first = !this.aim;
+    this.frame = frame;
+    this.narrow = frame.w < 560 || frame.w < frame.h * 1.35;
+    if (this.shot) this.moveTo(this.shot, first);
+  }
+
+  show(shot: Shot) {
+    const before = this.shot;
+    this.shot = shot;
+    this.setFaces(shot);
+    this.setTalking(false);
+
+    const onStand = shot.witnessId === this.defendantId ? this.people.defendant : this.witness(shot.witnessId);
+    for (const w of this.witnesses.values()) w.root.visible = w === onStand;
+    const cut = !before || before.addressing !== shot.addressing || before.witnessId !== shot.witnessId;
+    for (const who of ["prosecutor", "defense"] as const) {
+      this.pose(this.people[who], shot.poses[who] ?? "rest");
+    }
+    this.jurors.forEach((j, i) => j.turnHead(shot.juryTalks ? (i % 2 ? -0.62 : 0.62) : this.view === "wide" ? 0.18 : 0));
+    if (shot.gavel && !before?.gavel) this.swing = { robot: this.people.judge, start: performance.now() + 250, kind: "gavel" };
+    this.moveTo(shot, cut);
+  }
+
+  setTalking(on: boolean) {
+    if (on === this.talking) return;
+    this.talking = on;
+    clearTimeout(this.timers.talk);
+    const speaker = this.speaker();
+    if (!speaker) return;
+    let open = true;
+    const flap = () => {
+      if (!this.talking) return;
+      open = !open;
+      speaker.setTalking(open);
+      this.invalidate();
+      this.timers.talk = window.setTimeout(flap, open ? 130 : 90);
+    };
+    if (on && !reducedMotion()) flap();
+    else speaker.setTalking(!on ? false : true);
+    this.invalidate();
+  }
+
+  // A small picture of a witness, drawn from the same robot that takes the stand.
+  portrait(who: Look | "defendant", px = 112): string {
+    const c: Character = who === "defendant" ? DEFENDANT : witnessCharacter(who);
+    const r = new Robot(c, { arms: false, legs: false });
+    r.root.rotation.y = -0.28;
+    const { scene, camera } = this.portraits;
+    scene.add(r.root);
+    camera.position.set(0, 1.95, 5.9);
+    camera.lookAt(0, 1.82, 0);
+    const g = this.renderer, old = g.getSize(new THREE.Vector2());
+    g.setPixelRatio(1);
+    g.setSize(px, px, false);
+    g.render(scene, camera);
+    const out = document.createElement("canvas");
+    out.width = out.height = px;
+    out.getContext("2d")!.drawImage(g.domElement, 0, 0);
+    g.setPixelRatio(this.pixelRatio);
+    g.setSize(old.x, old.y, false);
+    r.dispose();
+    if (this.aim) this.render();
+    return out.toDataURL();
+  }
+
+  // What drawing one frame costs, for the test pages.
+  stats() {
+    this.renderer.shadowMap.needsUpdate = false;
+    this.render();
+    const { calls, triangles } = this.renderer.info.render;
+    return { calls, triangles, geometries: this.renderer.info.memory.geometries, pixelRatio: this.pixelRatio };
+  }
+
+  destroy() {
+    this.gone = true;
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.timers.talk);
+    clearTimeout(this.timers.blink);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.onRestored);
+    this.scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.scene.environment?.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  // ---- Setting the scene ----
+
+  private light(scene: THREE.Scene, shadows: boolean) {
+    scene.environment = this.scene.environment ?? this.environment();
+    scene.environmentIntensity = 0.36;
+    scene.add(new THREE.HemisphereLight("#fff6e6", "#a77c52", 0.75));
+    const sun = new THREE.DirectionalLight("#fff8ec", 2.45);
+    sun.position.set(-4.5, 10, 8.5);
+    sun.target.position.set(0.6, 0, -1);
+    scene.add(sun, sun.target);
+    // A soft light from behind the bench, for faces turned toward the jury.
+    const fill = new THREE.DirectionalLight("#fff3df", 0.9);
+    fill.position.set(1, 5, -9);
+    scene.add(fill);
+    if (!shadows) return;
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(2048);
+    Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 30 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.radius = 3;
+  }
+  private environment() {
+    const gen = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    const t = gen.fromScene(room, 0.04).texture;
+    room.dispose();
+    gen.dispose();
+    return t;
+  }
+  private onRestored = () => {
+    this.scene.environment = this.portraits.scene.environment = this.environment();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.invalidate();
+  };
+
+  private seat(c: Character, p: Place, opts: RobotOptions = {}) {
+    const r = new Robot(c, opts);
+    this.put(r, p);
+    this.scene.add(r.root);
+    return r;
+  }
+  private put(r: Robot, p: Place) {
+    r.root.position.set(...p.at);
+    r.root.scale.setScalar(p.scale);
+    r.root.rotation.y = p.yaw;
+  }
+
+  private witness(id: string | null): Robot | null {
+    if (!id || id === this.defendantId) return null;
+    let r = this.witnesses.get(id);
+    if (!r) {
+      // A case saved without looks still gets robots.
+      const look = this.looks[id] ?? buildLooks([{ id, name: id, role: "" }])[id];
+      const c = witnessCharacter(look);
+      r = this.seat(c, PLACES.stand);
+      r.setPose(c.prop && c.prop !== "none" && c.prop !== "stethoscope" && c.prop !== "lanyard" ? "hold" : "rail");
+      r.turnHead(-0.08);
+      this.witnesses.set(id, r);
+    }
+    return r;
+  }
+
+  private get view(): View {
+    const s = this.shot!;
+    return this.narrow && s.narrowView ? s.narrowView : s.view;
+  }
+
+  private setFaces(shot: Shot) {
+    const face = (seat: Seat): FaceName => shot.faces[seat] ?? "neutral";
+    for (const who of ["judge", "prosecutor", "defense"] as const) this.people[who].setFace(face(who));
+    const defendantTestifies = shot.witnessId === this.defendantId;
+    this.people.defendant.setFace(defendantTestifies && shot.faces.witness ? shot.faces.witness : face("defendant"));
+    this.witness(shot.witnessId)?.setFace(face("witness"));
+    this.jurors.forEach((j, i) => j.setFace(i === 5 ? face("jury") : "neutral")); // the foreman speaks
+  }
+
+  private speaker(): Robot | null {
+    const s = this.shot;
+    if (!s?.talking) return null;
+    if (s.talking === "jury") return this.jurors[5];
+    if (s.talking === "witness") return s.witnessId === this.defendantId ? this.people.defendant : this.witness(s.witnessId);
+    return this.people[s.talking];
+  }
+
+  private pose(r: Robot, pose: Pose) {
+    const now = performance.now();
+    r.setPose(pose);
+    if (pose === "point" && !reducedMotion()) {
+      this.swing = { robot: r, start: now, kind: "raise" };
+      r.swing(1);
+    }
+  }
+
+  private moveTo(shot: Shot, cut: boolean) {
+    const close = this.view !== "wide";
+    const { prosecutor, defense, defendant } = this.people;
+    const testifies = shot.witnessId === this.defendantId;
+    const spots: [Robot, Place][] = [
+      [prosecutor, shot.addressing === "prosecutor" ? PLACES.floor : PLACES.prosecutor],
+      [defense, shot.addressing === "defense" ? PLACES.floor : PLACES.defense],
+      [defendant, testifies ? { ...PLACES.stand, scale: PLACES.defendant.scale } : PLACES.defendant],
+    ];
+    const w = this.witness(shot.witnessId);
+    if (w) spots.push([w, PLACES.stand]);
+    defendant.setPose(testifies ? "rail" : "rest");
+
+    const yaws: [Robot, number, number][] = [];
+    for (const [r, p] of spots) {
+      const was = r.root.rotation.y;
+      this.put(r, p);
+      const yaw = close ? p.closeYaw ?? p.yaw : p.yaw;
+      yaws.push([r, cut ? yaw : was, yaw]);
+    }
+    const v = VIEWS[this.view];
+    const to: Aim = {
+      from: new THREE.Vector3(...v.from), at: new THREE.Vector3(...v.at), fit: [...v.fit], frame: this.frame,
+    };
+    if (this.view === "witness" && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
+      to.at.y += 0.22;
+      to.fit[1] += 0.2;
+    }
+    // A tall, narrow picture steps back until the whole jury box is in it.
+    if (this.view === "wide" && this.narrow) to.fit[0] = 13.4;
+    if (cut || !this.aim || reducedMotion()) {
+      this.tween = null;
+      this.aim = to;
+      for (const [r, , yaw] of yaws) r.root.rotation.y = yaw;
+    } else {
+      this.tween = { start: performance.now(), from: this.aim, to, yaws };
+      this.frames = [];
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.invalidate();
+  }
+
+  // ---- Drawing. Nothing is drawn while nothing changes, which keeps phones cool. ----
+
+  private invalidate() {
+    if (!this.raf && !this.gone) this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number) => {
+    this.raf = 0;
+    if (this.tween) {
+      const { start, from, to, yaws } = this.tween;
+      const t = Math.min(1, Math.max(0, (now - start) / MOVE_MS)), k = ease(t);
+      const mix = (a: number, b: number) => a + (b - a) * k;
+      this.aim = {
+        from: from.from.clone().lerp(to.from, k),
+        at: from.at.clone().lerp(to.at, k),
+        fit: [mix(from.fit[0], to.fit[0]), mix(from.fit[1], to.fit[1])],
+        frame: {
+          x: mix(from.frame.x, to.frame.x), y: mix(from.frame.y, to.frame.y),
+          w: mix(from.frame.w, to.frame.w), h: mix(from.frame.h, to.frame.h),
+        },
+      };
+      for (const [r, a, b] of yaws) r.root.rotation.y = mix(a, b);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.frames.push(now);
+      if (t === 1) {
+        this.tween = null;
+        this.easeOff();
+      } else this.invalidate();
+    }
+    if (this.swing) {
+      const { robot, start, kind } = this.swing;
+      const t = (now - start) / (kind === "gavel" ? 420 : 260);
+      if (t >= 1) {
+        robot.swing(0);
+        this.swing = null;
+      } else {
+        // Down fast, then back up slowly.
+        if (kind === "gavel") robot.swing(t < 0 ? 0 : t < 0.3 ? (t / 0.3) ** 2 : 1 - ease((t - 0.3) / 0.7));
+        else robot.swing(1 - ease(Math.max(0, t)));
+        this.invalidate();
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.render();
+  };
+
+  // If the last camera move was choppy, draw fewer pixels from now on.
+  private easeOff() {
+    const n = this.frames.length;
+    if (n < 5) return;
+    const ms = (this.frames[n - 1] - this.frames[0]) / (n - 1);
+    if (ms > 28 && this.pixelRatio > 1) {
+      this.pixelRatio = Math.max(1, this.pixelRatio * 0.75);
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.renderer.setSize(this.size.w, this.size.h, false);
+    }
+  }
+
+  private render() {
+    if (!this.aim) return;
+    const { w: W, h: H } = this.size, { from, at, fit, frame } = this.aim, c = this.camera;
+    const d = from.distanceTo(at);
+    const half = Math.max((fit[1] * H) / (frame.h * 2 * d), (fit[0] * H) / (frame.w * 2 * d));
+    c.fov = Math.min(100, THREE.MathUtils.radToDeg(2 * Math.atan(half)));
+    c.aspect = W / H;
+    c.position.copy(from);
+    c.lookAt(at);
+    c.setViewOffset(W, H, W / 2 - (frame.x + frame.w / 2), H / 2 - (frame.y + frame.h / 2), W, H);
+    this.renderer.render(this.scene, c);
+  }
+
+  // Now and then somebody blinks.
+  private scheduleBlink() {
+    if (reducedMotion()) return;
+    this.timers.blink = window.setTimeout(() => {
+      const all = [...Object.values(this.people), ...this.jurors, ...[...this.witnesses.values()].filter((w) => w.root.visible)];
+      const close = this.speaker();
+      const r = close && Math.random() < 0.4 ? close : all[Math.floor(Math.random() * all.length)];
+      if (!document.hidden && this.aim) {
+        r.setBlink(true);
+        this.invalidate();
+        window.setTimeout(() => {
+          r.setBlink(false);
+          this.invalidate();
+        }, 120);
+      }
+      this.scheduleBlink();
+    }, 1800 + Math.random() * 3200);
+  }
+}

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useEscape } from "./useEscape";
 import {
   DEFAULT_MODEL,
   clearApiKey,
@@ -59,7 +60,7 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
     const valid = await validateApiKey(key);
     setValidating(false);
     if (!valid) {
-      setKeyError("Invalid API key — check it and try again.");
+      setKeyError("That API key didn't work. Check it and try again.");
       return;
     }
     save();
@@ -85,6 +86,8 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
     }
     onClose();
   }
+
+  useEscape(onClose, dismissable);
 
   function removeKey() {
     clearApiKey();
@@ -113,10 +116,10 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
               <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">
                 create one at openrouter.ai/keys
               </a>
-              . Stored only in your browser — never sent anywhere except OpenRouter.
+              . It's stored only in your browser and sent only to OpenRouter.
             </p>
             {key && (
-              <button style={{ fontSize: "0.8rem", padding: "3px 8px", flexShrink: 0, color: "var(--danger)", borderColor: "var(--danger)" }} onClick={removeKey}>
+              <button style={{ fontSize: "0.8rem", padding: "3px 8px", flexShrink: 0, color: "var(--danger)", borderColor: "var(--danger-line)" }} onClick={removeKey}>
                 Remove
               </button>
             )}

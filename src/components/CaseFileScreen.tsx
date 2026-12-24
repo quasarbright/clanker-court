@@ -1,8 +1,12 @@
+import { useEffect } from "react";
 import { useGame } from "../store/gameStore";
+import { loadStage } from "../courtroom/load";
 
 export function CaseFileScreen() {
   const { caseFile, playerRole, startTrial, setReady, busy, busyLabel,
           multiplayerRole, hostReady, guestReady } = useGame();
+  // Fetch the 3D courtroom while the player reads.
+  useEffect(() => { loadStage().catch(() => {}); }, []);
   if (!caseFile) return null;
 
   return (
@@ -61,7 +65,7 @@ export function CaseFileScreen() {
         <div className="stack">
           {caseFile.witnesses.map((w) => (
             <div key={w.id} className="card">
-              <strong>{w.name}</strong> — <span className="muted">{w.role}</span>
+              <strong>{w.name}</strong>, <span className="muted">{w.role}</span>
             </div>
           ))}
         </div>
@@ -76,14 +80,13 @@ export function CaseFileScreen() {
         {multiplayerRole ? (
           <>
             {busy ? (
-              <p className="busy"><span className="spin">⏳</span> {busyLabel}</p>
+              <p className="busy"><i className="spinner" />{busyLabel}</p>
             ) : (() => {
               const myReady = multiplayerRole === "host" ? hostReady : guestReady;
               const theirReady = multiplayerRole === "host" ? guestReady : hostReady;
               return myReady ? (
                 <p className="busy">
-                  <span className="spin">⏳</span>{" "}
-                  {theirReady ? "Starting..." : "Waiting for opponent to be ready..."}
+                  <i className="spinner" />{theirReady ? "Starting..." : "Waiting for opponent to be ready..."}
                 </p>
               ) : (
                 <div className="stack" style={{ alignItems: "center", gap: 8 }}>
@@ -93,7 +96,7 @@ export function CaseFileScreen() {
                     </p>
                   )}
                   <button className="primary" onClick={() => setReady()}>
-                    Ready — begin trial
+                    Begin Trial
                   </button>
                 </div>
               );
@@ -101,7 +104,7 @@ export function CaseFileScreen() {
           </>
         ) : (
           <button className="primary" onClick={() => startTrial()} disabled={busy}>
-            Ready — begin trial
+            Begin Trial
           </button>
         )}
       </div>

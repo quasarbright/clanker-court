@@ -1,0 +1,65 @@
+// A page for looking at the courtroom's parts while working on them. It's only served by
+// `npm run dev`, at /clanker-court/gallery.html, and isn't part of the built game.
+//   ?parts            every hat, prop, extra and head
+//   ?shot=<name>      one moment, on the real stage (names below)
+//   &hat= &prop= &extra= &head= &color=   change the witness
+//   &box=<px>         how much of the bottom the text box covers
+import { EXTRAS, HATS, PROPS, WITNESS_HEADS } from "../game/looks";
+import type { Look } from "../game/looks";
+import type { Shot } from "./direct";
+import { Stage } from "./stage";
+
+const q = new URLSearchParams(location.search);
+const janitor: Look = { head: "egg", color: "#4fae9b", hat: "scarf", prop: "mop", extra: "none" };
+const look = { ...janitor, ...Object.fromEntries(q) } as Look;
+
+const none = { witnessId: "w", addressing: null, faces: {}, poses: {}, talking: null };
+const shots: Record<string, Shot> = {
+  question: { ...none, view: "wide", narrowView: "prosecutor", faces: { prosecutor: "talk", witness: "worried" }, poses: { prosecutor: "point" } },
+  defenseAsks: { ...none, view: "wide", narrowView: "defense", faces: { defense: "talk" }, poses: { defense: "point" } },
+  answer: { ...none, view: "witness", faces: { witness: "worriedTalk" } },
+  thinking: { ...none, view: "witness", faces: { witness: "think" } },
+  objection: { ...none, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
+  prosecutorObjects: { ...none, view: "prosecutor", faces: { prosecutor: "shout" }, poses: { prosecutor: "point" } },
+  ruling: { ...none, view: "judge", faces: { judge: "talk" } },
+  verdict: { ...none, witnessId: null, view: "jury", faces: { jury: "talk" } },
+  deliberating: { ...none, witnessId: null, view: "jury", juryTalks: true },
+  opening: { ...none, witnessId: null, view: "statement", addressing: "prosecutor", faces: { prosecutor: "talk" } },
+  openingClose: { ...none, witnessId: null, view: "address", addressing: "prosecutor", faces: { prosecutor: "talk" } },
+  defenseOpening: { ...none, witnessId: null, view: "statement", addressing: "defense", faces: { defense: "talk" } },
+  defenseOpeningClose: { ...none, witnessId: null, view: "address", addressing: "defense", faces: { defense: "talk" } },
+  defendantTestifies: { ...none, witnessId: "d", view: "witness", faces: { witness: "talk" } },
+  empty: { ...none, witnessId: null, view: "wide" },
+};
+
+const canvas = document.createElement("canvas");
+canvas.id = "stage";
+document.body.append(canvas);
+const stage = new Stage(canvas);
+stage.setCase({ w: look }, "d");
+stage.resize(innerWidth, innerHeight);
+
+if (q.has("parts")) {
+  stage.setFrame({ x: 0, y: 0, w: innerWidth, h: innerHeight });
+  const grid = document.createElement("div");
+  grid.id = "parts";
+  const add = (name: string, l: Look) => {
+    const f = document.createElement("figure"), img = new Image();
+    img.src = stage.portrait(l, 220);
+    f.append(img, name);
+    grid.append(f);
+  };
+  const plain: Look = { head: "cube", color: "#7fae5a", hat: "none", prop: "none", extra: "none" };
+  WITNESS_HEADS.forEach((head) => add(head, { ...plain, head }));
+  HATS.forEach((hat, i) => add(hat, { ...plain, hat, head: WITNESS_HEADS[i % WITNESS_HEADS.length] }));
+  HATS.forEach((hat, i) => add(hat, { ...plain, hat, head: WITNESS_HEADS[(i + 2) % WITNESS_HEADS.length], color: "#a994cf" }));
+  EXTRAS.forEach((extra) => add(extra, { ...plain, extra }));
+  PROPS.filter((p) => p === "stethoscope" || p === "lanyard").forEach((prop) => add(prop, { ...plain, prop }));
+  canvas.remove();
+  document.body.append(grid);
+} else {
+  const box = Number(q.get("box") ?? 212), top = innerWidth < 600 ? 56 : 24;
+  stage.setFrame({ x: 0, y: top, w: innerWidth, h: innerHeight - box - top });
+  stage.show(shots[q.get("shot") ?? "question"]);
+}
+Object.assign(window, { stage, shots, ready: true });

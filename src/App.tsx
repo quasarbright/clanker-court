@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
 import { SetupScreen } from "./components/SetupScreen";
@@ -8,20 +8,6 @@ import { TrialView } from "./components/TrialView";
 import { VerdictScreen } from "./components/VerdictScreen";
 import { setApiKey, validateApiKey } from "./store/settings";
 
-function Screen({ onOpenCaseFile }: { onOpenCaseFile: () => void }) {
-  const phase = useGame((s) => s.phase);
-  const verdict = useGame((s) => s.verdict);
-
-  useEffect(() => {
-    if (verdict) window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [verdict]);
-
-  if (phase === "setup") return <SetupScreen />;
-  if (phase === "caseFile") return <CaseFileScreen />;
-  if (phase === "verdict" && verdict) return <VerdictScreen />;
-  return <TrialView onOpenCaseFile={onOpenCaseFile} />;
-}
-
 export default function App() {
   const error = useGame((s) => s.error);
   const dismissError = useGame((s) => s.dismissError);
@@ -30,6 +16,9 @@ export default function App() {
   const joinGame = useGame((s) => s.joinGame);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [caseFileOpen, setCaseFileOpen] = useState(false);
+  // The case whose verdict the player has watched the jury read out.
+  const [heardVerdictOf, setHeardVerdictOf] = useState<unknown>(null);
+  const verdict = useGame((s) => s.verdict);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -46,35 +35,60 @@ export default function App() {
   }, []);
 
   const inTrial = phase !== "setup" && phase !== "caseFile";
+  const verdictHeard = inTrial && !!verdict && heardVerdictOf === caseFile;
+  const inCourt = inTrial && !verdictHeard;
+  const finishTrial = useCallback(() => {
+    setHeardVerdictOf(useGame.getState().caseFile);
+    window.scrollTo(0, 0);
+  }, []);
+  const openCaseFile = useCallback(() => setCaseFileOpen(true), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeCaseFile = useCallback(() => setCaseFileOpen(false), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  const modals = (
+    <>
+      {settingsOpen && <SettingsModal dismissable onClose={closeSettings} />}
+      {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} onClose={closeCaseFile} />}
+    </>
+  );
+
+  if (inCourt) {
+    return (
+      <ApiKeyGate>
+        <TrialView
+          paused={settingsOpen || caseFileOpen}
+          onOpenCaseFile={openCaseFile}
+          onOpenSettings={openSettings}
+          onFinish={finishTrial}
+        />
+        {modals}
+      </ApiKeyGate>
+    );
+  }
 
   return (
     <ApiKeyGate>
       <header className="site-header">
-        <span className="site-title">⚖️ Clanker Court</span>
-        {inTrial && caseFile && (
-          <button onClick={() => setCaseFileOpen(true)}>📋 Case File</button>
-        )}
-        <button onClick={() => setSettingsOpen(true)}>⚙️ Settings</button>
+        <span className="site-title">Clanker Court</span>
+        {inTrial && caseFile && <button onClick={openCaseFile}>Case File</button>}
+        <button onClick={openSettings}>Settings</button>
       </header>
 
-      {/* During the trial, TrialView shows the error where the player is looking. */}
-      {error && !inTrial && (
+      {error && (
         <div className="banner error">
           <span>{error}</span>
           <button onClick={dismissError}>Dismiss</button>
         </div>
       )}
 
-      <Screen onOpenCaseFile={() => setCaseFileOpen(true)} />
+      {phase === "setup" ? <SetupScreen /> : phase === "caseFile" ? <CaseFileScreen /> : <VerdictScreen />}
 
       <footer style={{ textAlign: "center", padding: "40px 0 16px", fontSize: "0.85rem", color: "var(--muted)" }}>
         Made by <a href="https://quasarbright.github.io" target="_blank" rel="noreferrer">Mike Delmonaco</a>
       </footer>
 
-      {settingsOpen && <SettingsModal dismissable onClose={() => setSettingsOpen(false)} />}
-      {caseFileOpen && caseFile && (
-        <CaseFileModal caseFile={caseFile} onClose={() => setCaseFileOpen(false)} />
-      )}
+      {modals}
     </ApiKeyGate>
   );
 }

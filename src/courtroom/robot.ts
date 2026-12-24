@@ -1,0 +1,290 @@
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import type { Character, Face, FaceName, Pose } from "./characters";
+import { FACES, HEADS } from "./characters";
+import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
+import type { Vec } from "./bake";
+import { GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isWorn } from "./wear";
+
+const DARK = "#22222a";
+const PLATE = "#f6f2ea";
+const INK = "#17171d";
+const LEG = 0.62;
+
+// left elbow, left hand, right elbow, right hand
+const POSES: Record<Pose, [Vec, Vec, Vec, Vec]> = {
+  rest: [[-0.66, 0.5, 0.12], [-0.42, 0.32, 0.5], [0.66, 0.5, 0.12], [0.42, 0.32, 0.5]],
+  point: [[-0.68, 0.5, 0.1], [-0.4, 0.3, 0.5], [0.86, 1.0, 0.35], [1.2, 1.17, 0.8]],
+  rail: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.68, 0.52, 0.2], [0.4, 0.5, 0.62]],
+  gavel: [[-0.8, 0.55, 0.35], [-0.45, 0.62, 0.75], [0.85, 0.75, 0.2], [0.75, 1.12, 0.42]],
+  hold: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.8, 0.52, -0.05], [0.76, 0.88, 0.16]],
+};
+
+const TALKING = new Set(["open"]);
+
+export interface RobotOptions {
+  legs?: boolean;
+  arms?: boolean;
+  pointsLeft?: boolean; // which arm points
+}
+
+export class Robot {
+  readonly root = new THREE.Group();
+  private c: Character;
+  private opts: RobotOptions;
+  private body = new THREE.Group();
+  private head = new THREE.Group();
+  private face = new THREE.Group();
+  private eyes = new THREE.Group();
+  private faceParts = new Map<string, THREE.Object3D>();
+  private arms = new Map<Pose, { left: THREE.Group; right: THREE.Group }>();
+  private size: { w: number; h: number; d: number };
+  private faceName: FaceName = "neutral";
+  private poseName: Pose | null = null;
+
+  constructor(c: Character, opts: RobotOptions = {}) {
+    this.c = c;
+    this.opts = { legs: true, arms: true, ...opts };
+    const [w, h, d] = HEADS[c.head];
+    this.size = { w, h, d };
+    this.body.position.y = this.opts.legs ? LEG : 0;
+    this.root.add(this.body);
+    this.body.add(bake(this.buildBody()));
+    this.head.position.set(0, 1.2 + h / 2, 0);
+    this.body.add(this.head);
+    this.head.add(bake(this.buildHead()), this.face);
+    this.face.position.z = d / 2 + 0.055;
+    this.eyes.position.y = 0.06 * h;
+    this.face.add(this.eyes);
+    this.setFace("neutral");
+    if (this.opts.arms) this.setPose("rest");
+  }
+
+  // ---- What the stage changes while the trial plays ----
+
+  setFace(name: FaceName) {
+    this.faceName = name;
+    this.showFace(FACES[name]);
+  }
+  // Open and close the mouth while the words are coming out.
+  setTalking(open: boolean) {
+    const f: Face = FACES[this.faceName];
+    if (TALKING.has(f.mouth)) this.showFace({ ...f, mouth: open ? "open" : "small" });
+  }
+  get talks() {
+    return TALKING.has(FACES[this.faceName].mouth);
+  }
+  setBlink(shut: boolean) {
+    this.eyes.scale.y = shut ? 0.08 : 1;
+  }
+  turnHead(yaw: number, tilt = 0) {
+    this.head.rotation.set(tilt, yaw, 0);
+  }
+  get yaw() {
+    return this.head.rotation.y;
+  }
+  setPose(name: Pose) {
+    if (this.poseName === name) return;
+    this.poseName = name;
+    if (!this.arms.has(name)) {
+      const pair = this.buildArms(name);
+      this.arms.set(name, pair);
+      this.body.add(pair.left, pair.right);
+    }
+    for (const [k, p] of this.arms) p.left.visible = p.right.visible = k === name;
+    this.swing(0);
+  }
+  // Turn the working arm at the shoulder: 0 is in place, 1 is fully lowered.
+  swing(t: number) {
+    const p = this.poseName && this.arms.get(this.poseName);
+    if (!p) return;
+    const arm = this.poseName === "point" && this.opts.pointsLeft ? p.left : p.right;
+    arm.rotation.x = t * (this.poseName === "gavel" ? 0.75 : 0.9);
+  }
+  dispose() {
+    dispose(this.root);
+    this.root.removeFromParent();
+  }
+
+  // ---- Building ----
+
+  private showFace(f: Face) {
+    const { w, h } = this.size;
+    const wanted = [`eyes${f.eye}`, `mouth-${f.mouth}`, f.brow ? `brow${f.brow}/${f.eye}` : ""];
+    for (const key of wanted) {
+      if (!key || this.faceParts.has(key)) continue;
+      const g = new THREE.Group();
+      if (key.startsWith("eyes")) buildEyes(g, w, f.eye);
+      else if (key.startsWith("mouth")) buildMouth(g, h, f.mouth);
+      else buildBrows(g, w, h, f);
+      const part = bake(g);
+      part.traverse((o) => { o.castShadow = false; });
+      (key.startsWith("eyes") ? this.eyes : this.face).add(part);
+      this.faceParts.set(key, part);
+    }
+    for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
+    const [lx, ly] = f.look ?? [0, 0];
+    this.eyes.position.set(lx, 0.06 * h + ly, 0);
+  }
+
+  private get skin() {
+    return paint(this.c.color, 0.5);
+  }
+  private get cloth() {
+    const c = this.c;
+    if (c.outfit === "suit" || c.outfit === "shirt") return paint(c.jacket!, 0.8);
+    return c.outfit === "robe" ? paint("#1d1d24", 0.75) : this.skin;
+  }
+
+  private buildBody() {
+    const c = this.c, b = new THREE.Group(), skin = this.skin, cloth = this.cloth;
+    if (this.opts.legs) {
+      for (const s of [-1, 1]) {
+        cyl(0.1, 0.1, LEG, c.jacket ? DARK : GUNMETAL, [s * 0.22, LEG / 2 - LEG, 0], b, 14);
+        box(0.3, 0.16, 0.44, c.jacket ? "#2b221d" : skin, [s * 0.22, 0.08 - LEG, 0.07], b, 0.07);
+      }
+    }
+    cyl(0.13, 0.15, 0.18, GUNMETAL, [0, 1.14, 0], b, 18);
+    if (c.outfit === "robe") {
+      const pts = [[0.98, 0], [0.98, 0.05], [0.8, 0.55], [0.6, 0.95], [0.42, 1.12]].map((p) => new THREE.Vector2(p[0], p[1]));
+      const o = mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(16), 32), cloth, [0, 0, 0], b);
+      o.scale.z = 0.72;
+      cyl(0.42, 0.42, 0.03, cloth, [0, 1.12, 0], b, 32).scale.z = 0.72;
+      for (const s of [-1, 1]) slab(polygon([[s * 0.02, 0], [s * 0.29, 0.05], [s * 0.17, -0.33]]), 0.03, "#f7f4ec", [0, 1.12, 0.33], b, 0.01).rotation.x = -0.56;
+      return b;
+    }
+    const bw = c.head === "juror" ? 0.82 : c.head === "small" ? 0.84 : 0.96;
+    mesh(new RoundedBoxGeometry(bw, 1.06, 0.64, 4, 0.2), cloth, [0, 0.53, 0], b);
+    const z = 0.325;
+    if (c.outfit === "suit") {
+      slab(polygon([[-0.22, 1], [0.22, 1], [0, 0.42]]), 0.012, "#fbf8f0", [0, 0, z - 0.02], b, 0.004);
+      const x = c.looseTie ? 0.03 : 0, top = c.looseTie ? 0.9 : 0.96;
+      slab(polygon([[-0.055 + x, top], [0.055 + x, top], [0.075 + x, 0.55], [x, 0.47], [-0.075 + x, 0.55]]), 0.02, c.tie!, [0, 0, z], b, 0.006);
+      for (const s of [-1, 1]) slab(polygon([[s * 0.2, 1.03], [s * 0.34, 0.92], [s * 0.27, 0.8], [s * 0.33, 0.76], [s * 0.01, 0.38]]), 0.02, c.lapel!, [0, 0, z - 0.005], b, 0.008);
+      ball(0.032, GOLD, [0, 0.27, z], b, undefined, 12);
+    }
+    if (c.outfit === "shirt") {
+      slab(roundRect(0.1, 0.86, 0.02), 0.012, "#7c8085", [0, 0.5, z - 0.012], b, 0.003);
+      for (let i = 0; i < 4; i++) ball(0.026, "#f2eee3", [0, 0.22 + i * 0.2, z + 0.012], b, undefined, 10);
+      for (const s of [-1, 1]) slab(polygon([[s * 0.02, 1], [s * 0.25, 1.05], [s * 0.16, 0.74]]), 0.02, "#a3a7ab", [0, 0, z], b, 0.008);
+    }
+    if (c.outfit === "panel") {
+      slab(roundRect(0.5, 0.4, 0.08), 0.02, PLATE, [0, 0.5, z - 0.01], b);
+      ["#d5635a", "#e3b34c", "#6fae62"].forEach((p, i) => ball(0.045, p, [-0.13 + i * 0.13, 0.58, z + 0.025], b, undefined, 12));
+      slab(roundRect(0.3, 0.05, 0.02), 0.01, GUNMETAL, [0, 0.42, z + 0.02], b, 0.003);
+    }
+    if (c.badge) {
+      cyl(0.13, 0.13, 0.03, "#f7f4ec", [0.18, 0.72, z], b).rotation.x = Math.PI / 2;
+      cyl(0.08, 0.08, 0.035, GOLD, [0.18, 0.72, z + 0.006], b).rotation.x = Math.PI / 2;
+    }
+    if (isWorn(c.prop)) addWornProp(c.prop as never, b);
+    if (c.extra === "bowTie" || c.extra === "pearls") addExtra(c.extra, this.size, 0, new THREE.Group(), b);
+    return b;
+  }
+
+  private buildHead() {
+    const c = this.c, H = new THREE.Group(), skin = this.skin;
+    const [w, h, d, r] = HEADS[c.head], zf = d / 2;
+    const seg = c.head === "juror" ? 3 : 5;
+    if (c.head === "can") cyl(w / 2, w / 2, h, skin, [0, 0, 0], H, 40);
+    else if (c.head === "bell") {
+      const side = [[0.42, -0.49], [0.5, -0.45], [0.52, -0.36], [0.5, 0], [0.43, 0.24], [0.27, 0.42], [0.001, 0.49]];
+      const pts = new THREE.SplineCurve(side.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(24);
+      mesh(new THREE.LatheGeometry(pts, 36), skin, [0, 0, 0], H).scale.z = d / 1.04;
+      cyl(0.42, 0.42, 0.02, skin, [0, -h / 2 + 0.01, 0], H).scale.z = d / 1.04;
+    } else mesh(new RoundedBoxGeometry(w, h, d, seg, r), skin, [0, 0, 0], H);
+    const can = c.head === "can", deep = r > 0.22 ? 0.2 : 0;
+    const pw = w * (can || c.head === "bell" ? 0.72 : 0.8), ph = h * 0.7;
+    slab(roundRect(pw, ph, Math.min(0.16, ph * 0.3)), can ? 0.12 : 0.05 + deep, PLATE, [0, -0.01 * h, zf - 0.02 - deep - (can ? 0.07 : 0)], H, 0.02);
+    for (const s of [-1, 1]) {
+      cyl(0.17, 0.17, 0.12, GUNMETAL, [s * (w / 2 + 0.02), 0, 0], H).rotation.z = Math.PI / 2;
+      cyl(0.1, 0.1, 0.15, skin, [s * (w / 2 + 0.03), 0, 0], H).rotation.z = Math.PI / 2;
+    }
+    if (c.antenna !== "none") {
+      const t = h / 2;
+      const tip = c.antennaColor === "gold" ? GOLD : c.antennaColor ?? skin;
+      if (c.antenna === "bent") {
+        link(V(0, t, 0), V(0.02, t + 0.17, 0), 0.025, GUNMETAL, H);
+        link(V(0.02, t + 0.17, 0), V(0.17, t + 0.28, 0), 0.025, GUNMETAL, H);
+        ball(0.075, tip, [0.2, t + 0.3, 0], H);
+      } else {
+        const L = c.antenna === "straight" ? 0.22 : 0.13;
+        link(V(0, t, 0), V(0, t + L, 0), 0.025, GUNMETAL, H);
+        ball(0.075, tip, [0, t + L + 0.05, 0], H);
+      }
+    }
+    if (c.hat) addHat(c.hat, this.size, H);
+    if (c.extra === "glasses" || c.extra === "goldGlasses" || c.extra === "mustache") addExtra(c.extra, this.size, zf, H, H);
+    return H;
+  }
+
+  private buildArms(pose: Pose) {
+    const c = this.c, skin = this.skin, cloth = this.cloth, robe = c.outfit === "robe";
+    let P = POSES[pose];
+    const left = pose === "point" && !!this.opts.pointsLeft;
+    if (left) P = [P[2], P[3], P[0], P[1]].map(([x, y, z]) => [-x, y, z]) as typeof P;
+    const sx = robe ? 0.52 : c.head === "small" ? 0.44 : 0.5, sy = 0.86, r = robe ? 0.17 : 0.125;
+    const build = (s: -1 | 1) => {
+      const g = new THREE.Group();
+      const [E, Hd] = (s < 0 ? [P[0], P[1]] : [P[2], P[3]]).map((p) => V(...p));
+      const S = V(s * sx, sy, 0);
+      const shoulder = new THREE.Group();
+      shoulder.position.copy(S).negate();
+      g.add(shoulder);
+      ball(r + 0.02, cloth, S.toArray(), shoulder);
+      link(S, E, r, cloth, shoulder);
+      const mid = E.clone().lerp(Hd, 0.72);
+      link(E, mid, r * 0.95, cloth, shoulder);
+      if (c.outfit === "suit") link(E.clone().lerp(Hd, 0.74), E.clone().lerp(Hd, 0.8), r * 0.86, "#fbf8f0", shoulder);
+      link(mid, Hd, 0.07, skin, shoulder);
+      ball(0.135, skin, Hd.toArray(), shoulder);
+      const dir = Hd.clone().sub(E).normalize();
+      if (pose === "point" && left === s < 0) link(Hd, Hd.clone().addScaledVector(dir, 0.27), 0.05, skin, shoulder);
+      else ball(0.06, skin, [Hd.x - s * 0.09, Hd.y + 0.08, Hd.z + 0.05], shoulder, undefined, 12);
+      if (s > 0 && c.prop && (pose === "hold" || pose === "gavel") && !isWorn(c.prop)) addHeldProp(c.prop, Hd.x, Hd.y, Hd.z, shoulder);
+      if (s < 0 && c.prop === "folder") {
+        addHeldProp("folder", Hd.x, Hd.y, Hd.z, shoulder);
+        for (const a of [-0.06, 0.05]) link(V(Hd.x + a, Hd.y - 0.1, Hd.z + 0.2), V(Hd.x + a, Hd.y + 0.06, Hd.z + 0.27), 0.045, skin, shoulder);
+      }
+      const arm = bake(g);
+      arm.position.copy(S);
+      return arm;
+    };
+    return { left: build(-1), right: build(1) };
+  }
+}
+
+// ---- Face parts. The face group's origin is the middle of the face plate, just in front of it. ----
+
+function buildEyes(g: THREE.Group, w: number, size: number) {
+  const ew = 0.075 * size, eh = 0.125 * size, ex = w * 0.2;
+  for (const s of [-1, 1]) {
+    ball(1, paint(INK, 0.25), [s * ex, 0, 0], g, [ew, eh, 0.03]);
+    ball(1, paint("#ffffff", 1, 0, 1), [s * ex + ew * 0.32, eh * 0.4, 0.028], g, [ew * 0.3, eh * 0.26, 0.012], 12);
+  }
+}
+function buildBrows(g: THREE.Group, w: number, h: number, f: Face) {
+  const [angle, lift] = f.brow!;
+  for (const s of [-1, 1]) {
+    const y = 0.06 * h + 0.125 * f.eye + 0.075 + lift, a = angle * s, x = s * w * 0.2;
+    const c = Math.cos(a) * 0.1, q = Math.sin(a) * 0.1;
+    link(V(x - c, y - q, 0.01), V(x + c, y + q, 0.01), 0.022, INK, g, 8);
+  }
+}
+function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
+  const y = -0.2 * h, ink = paint(INK, 0.5), tongue = "#d5635a";
+  if (mouth === "flat") link(V(-0.09, y, 0), V(0.09, y, 0), 0.017, ink, g, 8);
+  if (mouth === "small") link(V(-0.045, y, 0), V(0.045, y, 0), 0.02, ink, g, 8);
+  if (mouth === "smile") tube([[-0.12, y + 0.03, 0], [0, y - 0.03, 0], [0.12, y + 0.03, 0]], 0.017, ink, g);
+  if (mouth === "wobble") tube([[-0.15, y, 0], [-0.08, y + 0.035, 0], [0, y - 0.02, 0], [0.08, y + 0.035, 0], [0.15, y - 0.01, 0]], 0.018, ink, g);
+  if (mouth === "o") ball(1, ink, [0, y, 0], g, [0.065, 0.085, 0.015]);
+  if (mouth === "open") {
+    slab(roundRect(0.24, 0.15, 0.07), 0.01, ink, [0, y, -0.012], g, 0.004);
+    ball(1, tongue, [0, y - 0.04, 0.004], g, [0.075, 0.03, 0.01]);
+  }
+  if (mouth === "shout") {
+    slab(polygon([[-0.2, 0.09], [0.2, 0.09], [0.15, -0.12], [-0.15, -0.12]]), 0.01, ink, [0, y, -0.012], g, 0.02);
+    slab(roundRect(0.3, 0.045, 0.01), 0.01, "#ffffff", [0, y + 0.075, 0.012], g, 0.002);
+    ball(1, tongue, [0, y - 0.085, 0.012], g, [0.1, 0.035, 0.01]);
+  }
+}

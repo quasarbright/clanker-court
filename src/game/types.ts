@@ -1,5 +1,7 @@
 // Domain types for the trial game.
 
+import type { Looks } from "./looks";
+
 export type Role = "prosecutor" | "defense";
 
 // ---- Setup-phase data ----
@@ -89,6 +91,18 @@ export interface TranscriptEntry {
   kind: TranscriptKind;
   speaker: string; // "Prosecutor", "Defense", witness name, "Judge", "Jury", "Court"
   text: string;
+  at?: EntryContext; // set during an examination
+  outcome?: "sustained" | "overruled" | "guilty" | "notGuilty"; // on rulings and the verdict
+}
+
+// Where in an examination a line was said. The screen can be showing a line from a while ago, so
+// this can't be read from the current examination.
+export interface EntryContext {
+  witnessId: string;
+  witnessName: string;
+  stage: ExamStage;
+  question: number; // 1 for the first question of this stage
+  moment?: "called" | "cross" | "excused";
 }
 
 export type ExamStage = "direct" | "cross";
@@ -127,6 +141,7 @@ export interface TrialState {
   briefs: POIBrief[];
   caseFile: CaseFile | null;
   personas: Personas | null;
+  looks: Looks; // how each witness's robot is built
   transcript: TranscriptEntry[];
   calledWitnessIds: string[]; // a witness, once called, can't be recalled
   exam: Examination | null;
