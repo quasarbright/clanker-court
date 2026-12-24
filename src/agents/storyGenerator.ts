@@ -39,7 +39,8 @@ export async function generateStory(idea?: string): Promise<TrueStory> {
         "    {\n" +
         '      "id": string (short slug),\n' +
         '      "name": string (e.g. "Security footage from 11:42 PM"),\n' +
-        '      "description": string (what it shows or proves),\n' +
+        '      "description": string (what investigators can tell from it. Both lawyers read this, so never ' +
+        'say who did it or include anything only the culprit would know),\n' +
         '      "inPolicePossession": boolean (true = police have it, false = missing/destroyed/unrecovered)\n' +
         "    }\n" +
         "  ],\n" +
@@ -47,7 +48,8 @@ export async function generateStory(idea?: string): Promise<TrueStory> {
         "    {\n" +
         '      "id": string (short slug),\n' +
         '      "name": string,\n' +
-        '      "role": string (relationship to the case),\n' +
+        '      "role": string (their public job or tie to the case, as printed on the witness list both ' +
+        'lawyers read before the trial. Never say or hint who did it),\n' +
         '      "personality": string,\n' +
         '      "relationships": string (ties to other characters),\n' +
         '      "isDefendant": boolean,\n' +
@@ -69,6 +71,6 @@ export async function generateStory(idea?: string): Promise<TrueStory> {
         "etc. Do NOT say evidence is missing without a specific reason. Vague gaps like 'the " +
         "footage didn't capture the critical moment' with no explanation are not acceptable.",
     },
-  ], { maxTokens: 4000, timeoutMs: SETUP_TIMEOUT_MS });
+  ], { maxTokens: 16000, timeoutMs: SETUP_TIMEOUT_MS });
   return story;
 }

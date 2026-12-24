@@ -12,7 +12,16 @@ export async function validateApiKey(key: string): Promise<boolean> {
 }
 const MODEL_STORAGE = "clanker.openrouter.model";
 
-export const DEFAULT_MODEL = "openai/gpt-4o-mini";
+export const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
+
+// "Remember my choice" also saved the old default for people who never picked a model.
+// Move them to the new default once. Anyone who picks the old one again after this keeps it.
+const OLD_DEFAULT_MODEL = "openai/gpt-4o-mini";
+const MOVED_OFF_OLD_DEFAULT = "clanker.openrouter.movedOffGpt4oMini";
+if (!localStorage.getItem(MOVED_OFF_OLD_DEFAULT)) {
+  if (localStorage.getItem(MODEL_STORAGE) === OLD_DEFAULT_MODEL) localStorage.removeItem(MODEL_STORAGE);
+  localStorage.setItem(MOVED_OFF_OLD_DEFAULT, "1");
+}
 
 export function getApiKey(): string {
   return localStorage.getItem(KEY_STORAGE) ?? "";

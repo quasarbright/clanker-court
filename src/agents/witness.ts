@@ -39,7 +39,6 @@ export async function witnessAnswer(
           `The examining attorney asks you: "${question}"\n\nGive your spoken answer.`,
       },
     ],
-    { temperature: 0.7 },
   );
   return reply.trim();
 }

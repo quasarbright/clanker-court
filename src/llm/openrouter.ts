@@ -83,7 +83,6 @@ export interface ChatMessage {
 }
 
 export interface ChatOptions {
-  temperature?: number;
   jsonMode?: boolean;
   model?: string;
   maxTokens?: number;
@@ -126,7 +125,10 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
   const body: Record<string, unknown> = {
     model: opts.model ?? getModel(),
     messages,
-    temperature: opts.temperature ?? 0.8,
+    // Newer models think before answering. A little is enough here, and the player is waiting.
+    // "low" and not off, because some models refuse to turn it off. No temperature is sent:
+    // many of these models reject one.
+    reasoning: { effort: "low" },
   };
   if (opts.jsonMode) {
     body.response_format = { type: "json_object" };
@@ -215,7 +217,7 @@ export async function chatJSON<T>(messages: ChatMessage[], opts: ChatOptions = {
   const maxAttempts = 3;
   let lastErr: Error = new OpenRouterError("Unknown error");
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const raw = await chat(augmented, { ...opts, jsonMode: true, temperature: opts.temperature ?? 0.9 });
+    const raw = await chat(augmented, { ...opts, jsonMode: true });
     try {
       return extractJSON(raw) as T;
     } catch (e) {

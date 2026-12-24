@@ -68,7 +68,6 @@ export async function counselStatement(
           `Deliver your ${kind} statement to the jury (2-4 short paragraphs). Make it compelling.`,
       },
     ],
-    { temperature: 0.8 },
   );
   return text.trim();
 }
