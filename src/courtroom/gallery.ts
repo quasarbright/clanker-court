@@ -1,10 +1,11 @@
 // A page for looking at the courtroom's parts while working on them. It's only served by
 // `npm run dev`, at /clanker-court/gallery.html, and isn't part of the built game.
 //   ?parts            every hat, prop, extra and head
+//   ?parts=beanie,mop only these
 //   ?shot=<name>      one moment, on the real stage (names below)
 //   &hat= &prop= &extra= &head= &color=   change the witness
 //   &box=<px>         how much of the bottom the text box covers
-import { EXTRAS, HATS, PROPS, WITNESS_HEADS } from "../game/looks";
+import { EXTRAS, HATS, HUGS, PROPS, WITNESS_COLORS, WITNESS_HEADS } from "../game/looks";
 import type { Look } from "../game/looks";
 import type { Shot } from "./direct";
 import { Stage } from "./stage";
@@ -40,21 +41,22 @@ stage.setCase({ w: look }, "d");
 stage.resize(innerWidth, innerHeight);
 
 if (q.has("parts")) {
+  const only = q.get("parts")?.split(",").filter(Boolean) ?? []; // ?parts=beanie,mop
   stage.setFrame({ x: 0, y: 0, w: innerWidth, h: innerHeight });
   const grid = document.createElement("div");
   grid.id = "parts";
-  const add = (name: string, l: Look) => {
+  const add = (name: string, l: Look, holding = false) => {
+    if (only.length && !only.includes(name.split(",")[0])) return;
     const f = document.createElement("figure"), img = new Image();
-    img.src = stage.portrait(l, 220);
+    img.src = stage.portrait(l, 330, holding);
     f.append(img, name);
     grid.append(f);
   };
   const plain: Look = { head: "cube", color: "#7fae5a", hat: "none", prop: "none", extra: "none" };
   WITNESS_HEADS.forEach((head) => add(head, { ...plain, head }));
-  HATS.forEach((hat, i) => add(hat, { ...plain, hat, head: WITNESS_HEADS[i % WITNESS_HEADS.length] }));
-  HATS.forEach((hat, i) => add(hat, { ...plain, hat, head: WITNESS_HEADS[(i + 2) % WITNESS_HEADS.length], color: "#a994cf" }));
+  HATS.slice(1).forEach((hat) => (HUGS[hat] ?? WITNESS_HEADS).forEach((head, i) => add(`${hat}, ${head}`, { ...plain, hat, head, color: WITNESS_COLORS[i] })));
   EXTRAS.forEach((extra) => add(extra, { ...plain, extra }));
-  PROPS.filter((p) => p === "stethoscope" || p === "lanyard").forEach((prop) => add(prop, { ...plain, prop }));
+  PROPS.slice(1).forEach((prop) => add(prop, { ...plain, prop, head: "can", color: "#4fae9b" }, true));
   canvas.remove();
   document.body.append(grid);
 } else {

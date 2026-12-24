@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Extra, Hat, Prop } from "../game/looks";
-import { V, ball, box, cyl, link, mesh, paint, roundRect, slab, tube, twoSided } from "./bake";
+import type { HeadShape } from "./characters";
+import { V, ball, box, cyl, link, mesh, paint, polygon, roundRect, slab, tube, twoSided } from "./bake";
 
 // Hats, props and small extras. Each one is a real object from a job or a hobby, big and simple
 // enough to recognize at phone size.
@@ -21,17 +22,78 @@ const dome = (r: number, p: ReturnType<typeof paint>, y: number, H: Group, sx = 
   return o;
 };
 
-export function addHat(hat: Hat, { w, h, d }: Size, H: Group) {
+// The outline of a head at height y, seen from above, `grow` wider all around. Hats are shaped
+// from it, so each one sits snug on every head.
+export interface HeadSize { w: number; h: number; d: number; r: number; shape: HeadShape }
+type Outline = [x: number, z: number][];
+const N = 48;
+export const BELL: [number, number][] = [[0.42, -0.49], [0.5, -0.45], [0.52, -0.36], [0.5, 0], [0.43, 0.24], [0.27, 0.42], [0.001, 0.49]];
+function outline({ w, h, d, r, shape }: HeadSize, y: number, grow: number): Outline {
+  let hx = w / 2, hz = d / 2, corner = r;
+  if (shape === "can") hz = corner = hx;
+  else if (shape === "bell") {
+    const i = Math.max(1, BELL.findIndex((q) => q[1] >= y));
+    const [x0, y0] = BELL[i - 1], [x1, y1] = BELL[i];
+    corner = hx = x0 + ((x1 - x0) * (y - y0)) / (y1 - y0);
+    hz = (hx * d) / w;
+  } else {
+    corner = Math.sqrt(Math.max(0, r * r - Math.max(0, y - (h / 2 - r)) ** 2));
+    hx -= r - corner;
+    hz -= r - corner;
+  }
+  hx += grow;
+  hz += grow;
+  corner = Math.min(hx, hz, corner + grow);
+  // A rounded rectangle, or an oval for the bell.
+  return Array.from({ length: N }, (_, i) => {
+    const a = (i / N) * TAU, c = Math.cos(a), q = Math.sin(a);
+    if (shape === "bell") return [c * hx, q * hz];
+    return [Math.sign(c) * (hx - corner) * Math.min(1, Math.abs(c) * 3) + c * corner, Math.sign(q) * (hz - corner) * Math.min(1, Math.abs(q) * 3) + q * corner];
+  });
+}
+// A solid built from outlines stacked bottom to top: [height, scale] of the same outline.
+function stack(o: Outline, layers: [y: number, scale: number][], p: ReturnType<typeof paint>, H: Group) {
+  const at: number[] = [], index: number[] = [];
+  const all: [number, number][] = [[layers[0][0], 0], ...layers, [layers[layers.length - 1][0], 0]];
+  for (let i = 0; i + 1 < all.length; i++) {
+    // Each band has its own points, so edges between bands stay crisp where they should.
+    const first = at.length / 3;
+    for (const [y, k] of [all[i], all[i + 1]]) for (const [x, z] of o) at.push(x * k, y, z * k);
+    for (let j = 0; j < N; j++) {
+      const a = first + j, b = first + ((j + 1) % N);
+      index.push(a, a + N, b, b, a + N, b + N);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return mesh(g, p, [0, 0, 0], H);
+}
+const domeLayers = (y: number, h: number, steps = 9): [number, number][] =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const a = (i / steps) * (Math.PI / 2);
+    return [y + Math.sin(a) * h, Math.max(0.001, Math.cos(a))];
+  });
+const band = (o: Outline, y: number, r: number, p: ReturnType<typeof paint>, H: Group) =>
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(o.map(([x, z]) => V(x, y, z)), true), 64, r, 8, true), p, [0, 0, 0], H);
+
+export function addHat(hat: Hat, size: HeadSize, H: Group) {
+  const { w, h, d } = size;
   const top = h / 2 - 0.04;
   const r = Math.min(w, d * 1.2) * 0.44;
+  // Where a hat's edge sits: above raised eyebrows on every head.
+  const edge = h / 2 - Math.max(0.05, size.r * 0.28);
+  // Round heads narrow toward the top, so their hats are sized from lower down.
+  const girth = edge - (size.shape === "egg" || size.shape === "bell" ? 0.16 : 0);
   switch (hat) {
     case "scarf": {
       const y = paint("#e9b93d", 0.85);
       const wrap = mesh(new THREE.SphereGeometry(0.6, 32, 16, 0, TAU, 0, Math.PI * 0.42), y, [0, h / 2 - 0.44, -0.02], H);
       wrap.scale.set(0.95 * w, 0.92, 0.7 * (d / 0.86));
-      const band = mesh(new THREE.TorusGeometry(0.545, 0.06, 10, 40), y, [0, h / 2 - 0.29, -0.09], H);
-      band.rotation.x = Math.PI / 2 - 0.35;
-      band.scale.set(0.96 * w, 0.84, 1);
+      const tie = mesh(new THREE.TorusGeometry(0.545, 0.06, 10, 40), y, [0, h / 2 - 0.29, -0.09], H);
+      tie.rotation.x = Math.PI / 2 - 0.35;
+      tie.scale.set(0.96 * w, 0.84, 1);
       for (const s of [-1, 1]) ball(0.13, y, [0.1 + s * 0.12, h / 2 + 0.07, 0.1], H, [1, 0.6, 0.6]).rotation.z = s * 0.5;
       ball(0.075, y, [0.1, h / 2 + 0.05, 0.12], H);
       break;
@@ -45,29 +107,35 @@ export function addHat(hat: Hat, { w, h, d }: Size, H: Group) {
       ball(r * 0.76, WHITE, [0, top + 0.52, 0], H);
       break;
     case "headMirror": {
-      const band = mesh(new THREE.TorusGeometry(0.5, 0.045, 8, 40), paint("#3a3a44"), [0, h * 0.4, 0], H);
-      band.rotation.x = Math.PI / 2;
-      band.scale.set(w + 0.02, d + 0.1, 1);
-      const z = d / 2 + 0.1;
-      cyl(0.17, 0.17, 0.04, paint("#e9eef0", 0.15, 0.8), [0, h * 0.44, z], H).rotation.x = Math.PI / 2;
-      cyl(0.05, 0.05, 0.05, INK, [0, h * 0.44, z + 0.005], H).rotation.x = Math.PI / 2;
+      const o = outline(size, edge, 0.02);
+      band(o, edge, 0.045, paint("#3a3a44"), H);
+      const z = Math.max(...o.map((q) => q[1])) + 0.04;
+      const m = new THREE.Group();
+      m.position.set(0, h / 2 + 0.08, z);
+      m.rotation.x = -0.12;
+      H.add(m);
+      cyl(0.16, 0.16, 0.04, paint("#dfe8ec", 0.15, 0.8), [0, 0, 0], m).rotation.x = Math.PI / 2;
+      cyl(0.045, 0.045, 0.05, INK, [0, 0, 0.005], m).rotation.x = Math.PI / 2;
       break;
     }
     case "hardHat": {
       const p = paint("#f08a2c", 0.45);
-      dome(r * 1.12, p, top - 0.02, H, 1, 0.95, 1);
-      cyl(r * 1.2, r * 1.24, 0.06, p, [0, top, 0], H);
-      box(r * 1.5, 0.05, 0.3, p, [0, top - 0.01, r * 1.18], H, 0.025);
-      box(0.12, 0.1, r * 1.9, p, [0, top + r * 0.98, 0], H, 0.05);
+      const o = outline(size, girth, 0.05), front = Math.max(...o.map((q) => q[1]));
+      const tall = h / 2 - edge + 0.3;
+      stack(o, domeLayers(edge, tall), p, H);
+      stack(o, [[edge - 0.02, 1.1], [edge + 0.03, 1.08]], p, H);
+      ball(0.3, p, [0, edge, front * 0.95], H, [1.1, 0.09, 0.75]);
+      ball(1, p, [0, edge + 0.02, 0], H, [0.075, tall + 0.03, front * 1.0]);
       break;
     }
     case "policeCap": {
       const p = paint("#24344f", 0.8);
-      cyl(r * 0.98, r * 0.94, 0.17, paint("#17202f", 0.7), [0, top + 0.07, 0], H);
-      cyl(r * 1.3, r * 1.02, 0.18, p, [0, top + 0.24, 0], H).rotation.x = 0.1;
-      const brim = cyl(r * 1.02, r * 1.02, 0.04, paint("#14141a", 0.3), [0, top + 0.02, r * 0.35], H);
-      brim.rotation.x = 0.18;
-      cyl(0.09, 0.09, 0.04, GOLD, [0, top + 0.24, r * 1.16], H).rotation.x = Math.PI / 2 - 0.25;
+      const o = outline(size, girth, 0.01), front = Math.max(...o.map((q) => q[1]));
+      const y = edge;
+      stack(o, [[y, 1.0], [y + 0.2, 1.0]], paint("#17202f", 0.7), H);
+      stack(o, [[y + 0.2, 1.02], [y + 0.32, 1.24], [y + 0.36, 1.2], [y + 0.4, 0.9]], p, H);
+      ball(0.36, paint("#14141a", 0.7), [0, y, front * 0.92], H, [1, 0.08, 0.68]).rotation.x = 0.16;
+      cyl(0.085, 0.085, 0.03, GOLD, [0, y + 0.115, front + 0.015], H).rotation.x = Math.PI / 2;
       break;
     }
     case "beret": {
@@ -107,11 +175,11 @@ export function addHat(hat: Hat, { w, h, d }: Size, H: Group) {
       break;
     }
     case "beanie": {
-      const p = paint("#3f7d6d", 0.95);
-      dome(r * 1.14, p, top - 0.02, H, 1, 1.05, 1);
-      const cuff = mesh(new THREE.TorusGeometry(r * 1.12, 0.07, 8, 32), paint("#e8e0cc", 0.95), [0, top + 0.01, 0], H);
-      cuff.rotation.x = Math.PI / 2;
-      ball(0.12, paint("#e8e0cc", 0.95), [0, top + r * 1.22, 0], H);
+      const p = paint("#3f7d6d", 0.95), pale = paint("#e8e0cc", 0.95);
+      const o = outline(size, girth, 0.02);
+      stack(o, domeLayers(edge, h / 2 - edge + 0.26), p, H);
+      band(o, edge + 0.03, 0.065, pale, H);
+      ball(0.12, pale, [0, h / 2 + 0.33, 0], H);
       break;
     }
     case "bow": {
@@ -125,12 +193,13 @@ export function addHat(hat: Hat, { w, h, d }: Size, H: Group) {
       break;
     }
     case "graduationCap": {
-      const p = paint(INK, 0.8);
-      cyl(r * 0.95, r * 0.95, 0.16, p, [0, top + 0.05, 0], H);
-      box(r * 2.5, 0.05, r * 2.5, p, [0, top + 0.16, 0], H, 0.02).rotation.y = Math.PI / 4;
-      link(V(0, top + 0.2, 0), V(r * 1.15, top + 0.2, 0.35), 0.015, GOLD, H);
-      link(V(r * 1.15, top + 0.2, 0.35), V(r * 1.2, top - 0.05, 0.37), 0.02, GOLD, H);
-      ball(0.05, GOLD, [r * 1.2, top - 0.08, 0.37], H, [1, 1.5, 1]);
+      const p = paint(INK, 0.8), y = h / 2 + 0.17, half = 0.6;
+      stack(outline(size, girth, 0.015), [[edge, 1], [y, 1]], p, H);
+      box(half * 2 / Math.SQRT2 * 1.15, 0.05, half * 2 / Math.SQRT2 * 1.15, p, [0, y + 0.02, 0], H, 0.02).rotation.y = Math.PI / 4;
+      const x = half * 0.86;
+      link(V(0, y + 0.06, 0), V(x, y + 0.06, 0.18), 0.015, GOLD, H);
+      link(V(x, y + 0.06, 0.18), V(x + 0.02, y - 0.16, 0.19), 0.02, GOLD, H);
+      ball(0.05, GOLD, [x + 0.02, y - 0.2, 0.19], H, [1, 1.6, 1]);
       break;
     }
     case "headphones": {
@@ -195,23 +264,40 @@ export function addWornProp(prop: Prop, body: Group) {
 }
 export const isWorn = (p?: string) => p === "stethoscope" || p === "lanyard";
 
+const GRIPPED = ["mop", "cane", "wrench", "paintbrush", "ladle", "magnifier", "flower"];
+export const isGripped = (p?: string) => GRIPPED.includes(p ?? "");
+
 // Things held up in the hand at (x, y, z).
 export function addHeldProp(prop: Prop | "gavel" | "folder", x: number, y: number, z: number, g: Group) {
   const wood = paint("#8a5428");
+  // Long handles run in front of the palm, where the fingers can close around them.
+  if (isGripped(prop)) z += 0.15;
   switch (prop) {
-    case "mop":
-      link(V(x, -1, z), V(x, 1.75, z), 0.032, paint("#d9b27a"), g);
-      cyl(0.05, 0.05, 0.2, "#a5323a", [x, 1.8, z], g);
+    case "mop": {
+      // It rests on the rail of the witness stand.
+      link(V(x, 0.42, z), V(x, y + 0.72, z), 0.032, paint("#d9b27a"), g);
+      box(0.26, 0.09, 0.1, "#a5323a", [x, y + 0.74, z], g, 0.03);
+      // The strings flop over the clamp on both sides.
+      const yarn = paint("#efe8d8", 0.95);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU, c = Math.cos(a), q = Math.sin(a), low = 0.28 + 0.07 * (i % 3);
+        tube([[x + c * 0.03, y + 0.84, z + q * 0.03], [x + c * 0.15, y + 0.88, z + q * 0.1], [x + c * 0.22, y + 0.76, z + q * 0.15], [x + c * 0.21, y + 0.84 - low, z + q * 0.15]], 0.045, yarn, g, 8);
+      }
+      ball(0.13, yarn, [x, y + 0.86, z], g, [1.2, 0.5, 0.9]);
       break;
+    }
     case "ladle":
       link(V(x, y - 0.15, z), V(x, y + 0.6, z), 0.028, STEEL, g);
       mesh(new THREE.SphereGeometry(0.14, 24, 12, 0, TAU, Math.PI / 2, Math.PI / 2), twoSided(STEEL), [x, y + 0.68, z + 0.12], g);
       break;
-    case "wrench":
-      link(V(x, y - 0.15, z), V(x, y + 0.5, z), 0.045, STEEL, g);
-      for (const s of [-1, 1]) link(V(x, y + 0.5, z), V(x + s * 0.12, y + 0.62, z), 0.05, STEEL, g);
-      for (const s of [-1, 1]) link(V(x + s * 0.12, y + 0.62, z), V(x + s * 0.09, y + 0.76, z), 0.05, STEEL, g);
+    case "wrench": {
+      const o = slab(polygon([
+        [-0.05, -0.2], [0.05, -0.2], [0.055, 0.42], [0.15, 0.5], [0.17, 0.66], [0.1, 0.78], [0.06, 0.74], [0.065, 0.6],
+        [0, 0.55], [-0.065, 0.6], [-0.06, 0.74], [-0.1, 0.78], [-0.17, 0.66], [-0.15, 0.5], [-0.055, 0.42],
+      ]), 0.05, STEEL, [x, y, z - 0.03], g, 0.015);
+      o.rotation.z = -0.16;
       break;
+    }
     case "book": {
       const b = new THREE.Group();
       b.position.set(x, y + 0.24, z + 0.1);
@@ -246,12 +332,12 @@ export function addHeldProp(prop: Prop | "gavel" | "folder", x: number, y: numbe
       break;
     }
     case "paintbrush":
-      link(V(x, y - 0.15, z), V(x, y + 0.42, z), 0.03, wood, g);
-      cyl(0.055, 0.045, 0.14, STEEL, [x, y + 0.48, z], g);
-      mesh(new THREE.ConeGeometry(0.075, 0.24, 16), paint("#3b7fc4", 0.5), [x, y + 0.66, z], g);
+      link(V(x, y - 0.2, z), V(x, y + 0.34, z), 0.032, wood, g);
+      cyl(0.075, 0.045, 0.16, STEEL, [x, y + 0.42, z], g);
+      ball(0.1, paint("#3b7fc4", 0.5), [x, y + 0.6, z], g, [0.95, 1.5, 0.8]);
       break;
     case "cane":
-      link(V(x, -1, z), V(x, y + 0.3, z), 0.035, wood, g);
+      link(V(x, 0.42, z), V(x, y + 0.3, z), 0.035, wood, g);
       ball(0.09, GOLD, [x, y + 0.36, z], g);
       break;
     case "flower":
@@ -296,11 +382,11 @@ export function addHeldProp(prop: Prop | "gavel" | "folder", x: number, y: numbe
       break;
     case "keys": {
       // They hang from the hand.
-      mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 28), STEEL, [x, y - 0.12, z + 0.16], g);
+      mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 28), STEEL, [x, y - 0.03, z + 0.16], g);
       for (const [i, p] of [GOLD, STEEL, GOLD].entries()) {
         const a = Math.PI - 0.45 + i * 0.45;
         const k = new THREE.Group();
-        k.position.set(x + Math.sin(a) * 0.14, y - 0.12 + Math.cos(a) * 0.14, z + 0.16 + i * 0.02);
+        k.position.set(x + Math.sin(a) * 0.14, y - 0.03 + Math.cos(a) * 0.14, z + 0.16 + i * 0.02);
         k.rotation.z = -a;
         g.add(k);
         cyl(0.075, 0.075, 0.03, p, [0, 0.06, 0], k, 16).rotation.x = Math.PI / 2;
@@ -310,9 +396,9 @@ export function addHeldProp(prop: Prop | "gavel" | "folder", x: number, y: numbe
       break;
     }
     case "folder": {
-      const o = box(0.5, 0.62, 0.07, "#c9a25c", [x - 0.1, y + 0.24, z + 0.2], g, 0.02);
+      const o = box(0.5, 0.62, 0.07, "#c9a25c", [x + 0.2, y + 0.27, z + 0.08], g, 0.02);
       o.rotation.set(-0.2, 0.1, 0.1);
-      const q = box(0.45, 0.56, 0.05, "#fbf8f0", [x - 0.07, y + 0.28, z + 0.16], g, 0.01);
+      const q = box(0.45, 0.56, 0.05, "#fbf8f0", [x + 0.23, y + 0.31, z + 0.04], g, 0.01);
       q.rotation.copy(o.rotation);
       break;
     }

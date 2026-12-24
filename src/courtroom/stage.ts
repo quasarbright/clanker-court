@@ -27,7 +27,7 @@ const VIEWS: Record<View, Camera> = {
   defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
   jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.6, -2.2], fit: [4.7, 2.75] },
   statement: { from: [0.8, 3.2, -1.5], at: [-4.35, 2.32, -1.35], fit: [6.6, 3.2] },
-  address: { from: [-3.1, 2.7, -2.0], at: [-3.9, 2.1, 0.6], fit: [2.4, 2.4] },
+  address: { from: [-3.1, 2.7, -2.0], at: [-3.9, 2.2, 0.6], fit: [2.4, 2.65] },
 };
 
 // ---- Places ----
@@ -95,7 +95,7 @@ export class Stage {
       judge: this.seat(JUDGE, PLACES.judge, { legs: false }),
       prosecutor: this.seat(PROSECUTOR, PLACES.prosecutor),
       defense: this.seat(DEFENSE, PLACES.defense, { pointsLeft: true }),
-      defendant: this.seat(DEFENDANT, PLACES.defendant),
+      defendant: this.seat(DEFENDANT, PLACES.defendant, { seated: true }),
     };
     this.people.judge.setPose("gavel");
     this.people.judge.turnHead(0, 0.08);
@@ -146,13 +146,14 @@ export class Stage {
     const before = this.shot;
     this.shot = shot;
     this.setFaces(shot);
+    for (const r of this.everyone()) r.setBlink(false);
     this.setTalking(false);
 
     const onStand = shot.witnessId === this.defendantId ? this.people.defendant : this.witness(shot.witnessId);
     for (const w of this.witnesses.values()) w.root.visible = w === onStand;
     const cut = !before || before.addressing !== shot.addressing || before.witnessId !== shot.witnessId;
     for (const who of ["prosecutor", "defense"] as const) {
-      this.pose(this.people[who], shot.poses[who] ?? "rest");
+      this.pose(this.people[who], shot.poses[who] ?? (shot.addressing ? "rest" : "desk"));
       // During a statement the other lawyer would only be a shoulder behind the one talking.
       this.people[who].root.visible = !shot.addressing || shot.addressing === who;
     }
@@ -181,14 +182,15 @@ export class Stage {
   }
 
   // A small picture of a witness, drawn from the same robot that takes the stand.
-  portrait(who: Look | "defendant", px = 112): string {
+  portrait(who: Look | "defendant", px = 112, holding = false): string {
     const c: Character = who === "defendant" ? DEFENDANT : witnessCharacter(who);
-    const r = new Robot(c, { arms: false, legs: false });
+    const r = new Robot(c, { arms: holding, legs: false });
+    if (holding) r.setPose("hold");
     r.root.rotation.y = -0.28;
     const { scene, camera } = this.portraits;
     scene.add(r.root);
-    camera.position.set(0, 1.95, 5.9);
-    camera.lookAt(0, 1.82, 0);
+    camera.position.set(0, holding ? 1.6 : 1.95, holding ? 7.4 : 5.9);
+    camera.lookAt(0, holding ? 1.25 : 1.82, 0);
     const g = this.renderer, old = g.getSize(new THREE.Vector2());
     g.setPixelRatio(1);
     g.setSize(px, px, false);
@@ -343,7 +345,7 @@ export class Stage {
     };
     if (this.view === "witness" && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
       to.at.y += 0.22;
-      to.fit[1] += 0.2;
+      to.fit[1] += 0.1;
     }
     if (cut || !this.aim || reducedMotion()) {
       this.tween = null;
@@ -428,14 +430,18 @@ export class Stage {
     this.renderer.render(this.scene, c);
   }
 
+  private everyone() {
+    return [...Object.values(this.people), ...this.jurors, ...[...this.witnesses.values()].filter((w) => w.root.visible)];
+  }
+
   // Now and then somebody blinks.
   private scheduleBlink() {
     if (reducedMotion()) return;
     this.timers.blink = window.setTimeout(() => {
-      const all = [...Object.values(this.people), ...this.jurors, ...[...this.witnesses.values()].filter((w) => w.root.visible)];
+      const all = this.everyone();
       const close = this.speaker();
       const r = close && Math.random() < 0.4 ? close : all[Math.floor(Math.random() * all.length)];
-      if (!document.hidden && this.aim) {
+      if (!document.hidden && this.aim && !Object.values(this.shot?.faces ?? {}).includes("shout")) {
         r.setBlink(true);
         this.invalidate();
         window.setTimeout(() => {

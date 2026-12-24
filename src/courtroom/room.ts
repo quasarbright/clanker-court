@@ -148,11 +148,11 @@ function tables(R: THREE.Object3D) {
     mesh(new THREE.TorusGeometry(0.12, 0.025, 8, 20, Math.PI), "#3b2314", [0, 0.53, 0], q);
   }
   const chair = group(R, [5.42, 0, 2.32], -0.95); // the defendant's
-  box(0.95, 0.1, 0.7, W2, [0, 0.5, 0.1], chair);
+  box(0.95, 0.1, 0.7, W2, [0, 0.24, 0.1], chair);
   box(1.0, 0.62, 0.09, W2, [0, 1.12, -0.3], chair, 0.04);
   box(0.8, 0.42, 0.1, W1, [0, 1.12, -0.28], chair, 0.03);
   for (const a of [-1, 1]) for (const b of [-0.28, 0.38]) {
-    box(0.08, b < 0 ? 1.1 : 0.5, 0.08, W2, [a * 0.42, b < 0 ? 0.55 : 0.25, b], chair, 0.03, 1);
+    box(0.08, b < 0 ? 1.1 : 0.24, 0.08, W2, [a * 0.42, b < 0 ? 0.55 : 0.12, b], chair, 0.03, 1);
   }
 }
 

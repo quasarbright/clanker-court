@@ -4,7 +4,7 @@ import type { Character, Face, FaceName, Pose } from "./characters";
 import { FACES, HEADS } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
-import { GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isWorn } from "./wear";
+import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
 
 const DARK = "#22222a";
 const PLATE = "#f6f2ea";
@@ -14,9 +14,10 @@ const LEG = 0.62;
 // left elbow, left hand, right elbow, right hand
 const POSES: Record<Pose, [Vec, Vec, Vec, Vec]> = {
   rest: [[-0.66, 0.5, 0.12], [-0.42, 0.32, 0.5], [0.66, 0.5, 0.12], [0.42, 0.32, 0.5]],
-  point: [[-0.68, 0.5, 0.1], [-0.4, 0.3, 0.5], [0.86, 1.0, 0.35], [1.2, 1.17, 0.8]],
+  point: [[-0.72, 0.5, 0.14], [-0.42, 0.55, 0.66], [0.86, 1.0, 0.35], [1.2, 1.17, 0.8]],
   rail: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.68, 0.52, 0.2], [0.4, 0.5, 0.62]],
   gavel: [[-0.8, 0.55, 0.35], [-0.45, 0.62, 0.75], [0.85, 0.75, 0.2], [0.75, 1.12, 0.42]],
+  desk: [[-0.74, 0.5, 0.2], [-0.4, 0.52, 0.72], [0.74, 0.5, 0.2], [0.4, 0.52, 0.72]],
   hold: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.8, 0.52, -0.05], [0.76, 0.88, 0.16]],
 };
 
@@ -24,6 +25,7 @@ const TALKING = new Set(["open"]);
 
 export interface RobotOptions {
   legs?: boolean;
+  seated?: boolean; // knees bent, on a chair as high as the shins
   arms?: boolean;
   pointsLeft?: boolean; // which arm points
 }
@@ -140,6 +142,12 @@ export class Robot {
     const c = this.c, b = new THREE.Group(), skin = this.skin, cloth = this.cloth;
     if (this.opts.legs) {
       for (const s of [-1, 1]) {
+        if (this.opts.seated) {
+          link(V(s * 0.22, 0.1, 0.1), V(s * 0.22, 0.08, 0.52), 0.115, DARK, b);
+          link(V(s * 0.22, 0.08, 0.52), V(s * 0.22, -0.2, 0.52), 0.1, DARK, b);
+          box(0.3, 0.16, 0.44, "#2b221d", [s * 0.22, -0.23, 0.6], b, 0.07);
+          continue;
+        }
         cyl(0.1, 0.1, LEG, c.jacket ? DARK : GUNMETAL, [s * 0.22, LEG / 2 - LEG, 0], b, 14);
         box(0.3, 0.16, 0.44, c.jacket ? "#2b221d" : skin, [s * 0.22, 0.08 - LEG, 0.07], b, 0.07);
       }
@@ -188,8 +196,7 @@ export class Robot {
     const seg = c.head === "juror" ? 3 : 5;
     if (c.head === "can") cyl(w / 2, w / 2, h, skin, [0, 0, 0], H, 40);
     else if (c.head === "bell") {
-      const side = [[0.42, -0.49], [0.5, -0.45], [0.52, -0.36], [0.5, 0], [0.43, 0.24], [0.27, 0.42], [0.001, 0.49]];
-      const pts = new THREE.SplineCurve(side.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(24);
+      const pts = new THREE.SplineCurve(BELL.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(24);
       mesh(new THREE.LatheGeometry(pts, 36), skin, [0, 0, 0], H).scale.z = d / 1.04;
       cyl(0.42, 0.42, 0.02, skin, [0, -h / 2 + 0.01, 0], H).scale.z = d / 1.04;
     } else mesh(new RoundedBoxGeometry(w, h, d, seg, r), skin, [0, 0, 0], H);
@@ -213,7 +220,7 @@ export class Robot {
         ball(0.075, tip, [0, t + L + 0.05, 0], H);
       }
     }
-    if (c.hat) addHat(c.hat, this.size, H);
+    if (c.hat) addHat(c.hat, { ...this.size, r, shape: c.head }, H);
     if (c.extra === "glasses" || c.extra === "goldGlasses" || c.extra === "mustache") addExtra(c.extra, this.size, zf, H, H);
     return H;
   }
@@ -242,9 +249,15 @@ export class Robot {
       if (pose === "point" && left === s < 0) link(Hd, Hd.clone().addScaledVector(dir, 0.27), 0.05, skin, shoulder);
       else ball(0.06, skin, [Hd.x - s * 0.09, Hd.y + 0.08, Hd.z + 0.05], shoulder, undefined, 12);
       if (s > 0 && c.prop && (pose === "hold" || pose === "gavel") && !isWorn(c.prop)) addHeldProp(c.prop, Hd.x, Hd.y, Hd.z, shoulder);
+      if (s > 0 && pose === "hold" && isGripped(c.prop)) {
+        for (const a of [-0.055, 0.045]) {
+          tube([[Hd.x + 0.1, Hd.y + a, Hd.z + 0.06], [Hd.x + 0.07, Hd.y + a, Hd.z + 0.19], [Hd.x - 0.04, Hd.y + a, Hd.z + 0.21], [Hd.x - 0.09, Hd.y + a, Hd.z + 0.12]], 0.042, skin, shoulder, 10);
+        }
+      }
       if (s < 0 && c.prop === "folder") {
         addHeldProp("folder", Hd.x, Hd.y, Hd.z, shoulder);
-        for (const a of [-0.06, 0.05]) link(V(Hd.x + a, Hd.y - 0.1, Hd.z + 0.2), V(Hd.x + a, Hd.y + 0.06, Hd.z + 0.27), 0.045, skin, shoulder);
+        // The thumb folds over the front of it.
+        link(V(Hd.x, Hd.y + 0.02, Hd.z + 0.1), V(Hd.x + 0.13, Hd.y + 0.05, Hd.z + 0.16), 0.05, skin, shoulder);
       }
       const arm = bake(g);
       arm.position.copy(S);

@@ -60,6 +60,15 @@ const BY_ROLE: [RegExp, Hat, Prop][] = [
 const PLAIN_HATS: Hat[] = ["none", "bow", "beanie", "flatCap", "sunHat", "beret"];
 const PLAIN_PROPS: Prop[] = ["none", "flower", "book", "newspaper", "cane"];
 
+// Hats that wrap the head need a round one, or its corners poke out.
+export const HUGS: Partial<Record<Hat, readonly WitnessHead[]>> = {
+  scarf: ["egg"], hardHat: ["egg", "can", "bell"], beanie: ["egg", "can", "bell"],
+};
+function headFor(hat: Hat, n: number): WitnessHead {
+  const heads = HUGS[hat] ?? WITNESS_HEADS;
+  return heads[n % heads.length];
+}
+
 function hash(s: string): number {
   let h = 2166136261;
   for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
@@ -93,8 +102,7 @@ export function buildLooks(witnesses: CaseFile["witnesses"], suggested?: unknown
     // Someone with nothing else to tell them apart gets at least one small thing.
     if (hat === "none" && prop === "none" && extra === "none") extra = "bowTie";
     looks[w.id] = {
-      // The scarf is tied around a round head and doesn't fit the others.
-      head: hat === "scarf" ? "egg" : WITNESS_HEADS[(start + i) % WITNESS_HEADS.length],
+      head: headFor(hat, start + i),
       color: WITNESS_COLORS[(start + i * 3) % WITNESS_COLORS.length],
       hat, prop, extra,
     };
