@@ -27,7 +27,9 @@ export async function buildCaseFile(story: TrueStory): Promise<CaseFile> {
         "You only know what investigators could have observed: the charge, timeline of known events, " +
         "physical evidence, and the people involved. Write impartially and neutrally — present facts " +
         "without implying guilt or innocence. Leave genuine ambiguity where it exists. " +
-        "Do not draw conclusions about what happened.",
+        "Do not draw conclusions about what happened. The context you are given can include things " +
+        "only the culprit would know, such as who did it or what they did unseen. Leave those out " +
+        "everywhere, evidence descriptions included, and list what is still unknown as an open question.",
     },
     {
       role: "user",
