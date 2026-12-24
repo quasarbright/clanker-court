@@ -349,7 +349,7 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
       <Courtroom
         shot={shot}
         frame={frame}
-        talking={!!entry && !play.done && !covered}
+        talking={!!entry && play.count > 0 && !play.done && !covered}
         looks={state.looks}
         defendantId={defendantId}
         onPortraits={onPortraits}

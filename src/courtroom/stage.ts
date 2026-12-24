@@ -26,7 +26,7 @@ const canTravel = (a: View, b: View) => a === b || a === "wide" || b === "wide" 
 
 const VIEWS: Record<View | "bench", Camera> = {
   wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [14.6, 6.3] },
-  bench: { from: [0.4, 4.3, 8.4], at: [0.95, 2.05, -2.6], fit: [7.0, 4.4] }, // the wide view on a narrow screen
+  bench: { from: [0.4, 4.3, 8.4], at: [0.95, 2.3, -2.6], fit: [6.6, 3.5] }, // the wide view on a narrow screen
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
   witness: { from: [0.9, 2.8, 0.85], at: [3.6, 2.38, -1.95], fit: [2.5, 2.4] },
   prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
@@ -73,6 +73,7 @@ export class Stage {
   private frame: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private aim: Aim | null = null; // where the camera is now
   private tween: { start: number; from: Aim; to: Aim; yaws: [Robot, number, number][] } | null = null;
+  private cutAt = -Infinity;
   private entering: (() => void) | null = null; // what changes once the camera has arrived
   private standing: { start: number; from: number; to: number } | null = null; // the jury's foreman
   private fill!: THREE.DirectionalLight;
@@ -150,7 +151,10 @@ export class Stage {
     const first = !this.aim;
     this.frame = frame;
     this.narrow = frame.w < 560 || frame.w < frame.h * 1.35;
-    if (this.shot) this.moveTo(this.shot, first);
+    // The text box changes height with the line, just after a cut. That belongs to the cut, so the
+    // camera doesn't drift under the first words.
+    const cutting = !this.tween && performance.now() - this.cutAt < 300;
+    if (this.shot) this.moveTo(this.shot, first || cutting);
   }
 
   show(shot: Shot) {
@@ -169,7 +173,9 @@ export class Stage {
       this.setFaces(shot);
       this.setPoses(shot);
       this.hideStragglers();
+      if (!this.talking) this.speaker()?.setTalking(false); // no moving mouths before the words start
     };
+    if (cut) this.cutAt = performance.now();
     for (const p of Object.values(this.people)) p.root.visible = true;
     for (const j of this.jurors) j.root.visible = true;
     if (cut) arrive();
