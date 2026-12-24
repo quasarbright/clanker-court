@@ -15,7 +15,7 @@ export function VerdictScreen() {
     <div className="stack">
       <div className="center">
         <span className="tag">Verdict</span>
-        <h1>{verdict.guilty ? "GUILTY" : "NOT GUILTY"}</h1>
+        <h1>{verdict.guilty ? "Guilty" : "Not Guilty"}</h1>
         <p className="muted">{caseFile?.defendant.name}, charged with {caseFile?.charge}</p>
         <p style={{ fontSize: "1.2rem", fontWeight: 600, color: outcomeColor, margin: "8px 0 0" }}>
           {outcomeLabel}
@@ -30,7 +30,7 @@ export function VerdictScreen() {
       {trueStory && (
         <div className="panel stack">
           <div>
-            <h3>The truth (revealed)</h3>
+            <h3>The truth</h3>
             <p className="muted" style={{ marginBottom: 0 }}>
               The defendant was actually{" "}
               <strong>{trueStory.groundTruthGuilty ? "guilty" : "innocent"}</strong>.{" "}
@@ -72,8 +72,7 @@ export function VerdictScreen() {
                 <div key={p.id} className="card">
                   <div className="row" style={{ marginBottom: 4 }}>
                     <strong>{p.name}</strong>
-                    <span className="muted">{p.role}</span>
-                    {p.isDefendant && <span className="tag">defendant</span>}
+                    {p.isDefendant ? <span className="tag">defendant</span> : <span className="muted">{p.role}</span>}
                   </div>
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
                     {p.witnessed.map((f, i) => <li key={i} className="muted" style={{ fontSize: "0.9rem", marginBottom: 2 }}>{f}</li>)}

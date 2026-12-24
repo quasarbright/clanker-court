@@ -112,14 +112,14 @@ function QuestionControls({ stage, onSent }: { stage: ExamStage; onSent: () => v
   );
 }
 
-function ObjectionControls({ stage, layout, onSent }: { stage: ExamStage; layout: Layout; onSent: () => void }) {
+function ObjectionControls({ stage, roomy, onSent }: { stage: ExamStage; roomy: boolean; onSent: () => void }) {
   const send = useGame((s) => s.submitObjection);
   const submit = (reason: string | null) => { onSent(); send(reason); };
   const [choosing, setChoosing] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const reasons = objectionsForStage(stage);
 
-  if (layout === "wide") {
+  if (roomy) {
     return (
       <Controls kind="object">
         <p className="hint">{hint ?? "Object, or let the witness answer:"}</p>
@@ -191,17 +191,28 @@ function StatementControls({ kind, layout, onSent }: { kind: "opening" | "closin
 function WitnessControls({ portraits, onSent }: { portraits: Record<string, string>; onSent: () => void }) {
   const state = useGame();
   const left = remainingWitnesses(state);
+  const [resting, setResting] = useState(false);
+  const rest = () => { onSent(); state.restAsCaller(); };
+  if (resting) {
+    return (
+      <Controls kind="rest" key="rest">
+        <p className="hint">You won't be able to call anyone else after this.</p>
+        <button onClick={() => setResting(false)}>Keep Calling</button>
+        <button className="primary" onClick={rest}>Rest Your Case</button>
+      </Controls>
+    );
+  }
   return (
     <Controls kind="call">
       <div className="witnesses">
         {left.map((w) => (
           <button key={w.id} onClick={() => { onSent(); state.pickWitness(w.id); }}>
             {portraits[w.id] ? <img src={portraits[w.id]} alt="" /> : <span className="no-portrait" />}
-            <span className="who"><strong>{w.name}</strong><span>{w.role === "defendant" ? "The defendant" : w.role}</span></span>
+            <span className="who"><strong>{w.name}</strong><span>{w.role === "defendant" ? "The defendant. The prosecutor can cross-examine them." : w.role}</span></span>
           </button>
         ))}
       </div>
-      <button onClick={() => { onSent(); state.restAsCaller(); }}>Rest Your Case</button>
+      <button className={left.length ? "" : "primary"} onClick={() => (left.length ? setResting(true) : rest())}>Rest Your Case</button>
     </Controls>
   );
 }
@@ -233,10 +244,15 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   const askedKey = asked ? `${asked.kind}/${transcript.length}` : "";
   const prompt = askedKey === answered ? null : asked;
   const inline = isInline(prompt);
-  const lastKind = transcript[transcript.length - 1]?.kind;
+  // However fast the verdict comes back, the jury is seen thinking it over first.
+  const last = transcript[transcript.length - 1];
+  const [deliberated, setDeliberated] = useState(false);
+  const holding = last?.kind === "verdict" && !deliberated;
+  const heard = useMemo(() => (holding ? transcript.slice(0, -1) : transcript), [holding, transcript]);
+  const lastKind = last?.kind;
   const capacity = CAPACITY[layout][prompt?.kind === "objection" && lastKind === "question" ? "question" : "line"];
   const mySpeaker = speakerLabel(sideForRole(state.playerRole));
-  const play = usePlayback(transcript, capacity, mySpeaker, inline);
+  const play = usePlayback(heard, capacity, mySpeaker, inline);
   const { entry, advance, leave, waiting, caughtUp } = play;
   const onSent = () => {
     setAnswered(askedKey);
@@ -244,7 +260,12 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   };
 
   // The verdict screen comes after the jury has been heard.
-  const finished = waiting && !!verdict;
+  useEffect(() => {
+    if (!holding || !waiting) return;
+    const timer = setTimeout(() => setDeliberated(true), 2000);
+    return () => clearTimeout(timer);
+  }, [holding, waiting]);
+  const finished = waiting && !!verdict && deliberated;
   useEffect(() => { if (finished) onFinish(); }, [finished, onFinish]);
 
   const shot = useMemo(() => {
@@ -266,12 +287,12 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
     return () => window.removeEventListener("keydown", onKey);
   }, [advance, covered]);
 
-  const waitingLabel = busyLabel || (state.multiplayerRole ? "Waiting for the other player..." : "Waiting on the court...");
+  const waitingLabel = holding ? "The jury is deliberating..." : busyLabel || (state.multiplayerRole ? "Waiting for the other player..." : "Waiting on the court...");
   const big = entry?.kind === "objection" ? "Objection!" : entry?.outcome && play.page === 0 ? BIG_WORD[entry.outcome] : null;
 
   let who = "", sub = "", controls: ReactNode = null, blank: ReactNode = null;
   if (entry) {
-    who = entry.speaker;
+    who = entry.speaker === mySpeaker ? `${entry.speaker} (You)` : entry.speaker;
     sub = subtitle(entry, layout !== "wide");
   }
   if (error && caughtUp) {
@@ -294,12 +315,13 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
         : speakerLabel(state.exam!.examiner);
       if (prompt.kind === "objection") blank = <p className="text">{prompt.question}</p>;
     }
+    if (prompt.kind === "question") sub = ""; // the controls say which question this is
     controls =
       prompt.kind === "opening" ? <StatementControls key="opening" kind="opening" layout={layout} onSent={onSent} />
       : prompt.kind === "closing" ? <StatementControls key="closing" kind="closing" layout={layout} onSent={onSent} />
       : prompt.kind === "pickWitness" ? <WitnessControls key="call" portraits={portraits} onSent={onSent} />
       : prompt.kind === "question" ? <QuestionControls key="ask" stage={prompt.stage} onSent={onSent} />
-      : prompt.kind === "objection" && <ObjectionControls key={`object-${entry?.id}`} stage={prompt.stage} layout={layout} onSent={onSent} />;
+      : prompt.kind === "objection" && <ObjectionControls key={`object-${entry?.id}`} stage={prompt.stage} roomy={layout === "wide" && screen.w >= 1000} onSent={onSent} />;
   } else if (!entry) {
     const seat = waitingFor(state);
     who = seat === "judge" ? "Judge" : seat === "jury" ? "Jury" : seat === "witness" ? state.exam!.witnessName

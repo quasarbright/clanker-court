@@ -4,6 +4,7 @@ import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
 import { SetupScreen } from "./components/SetupScreen";
 import { CaseFileScreen } from "./components/CaseFileScreen";
 import { CaseFileModal } from "./components/CaseFileModal";
+import { TranscriptModal } from "./components/TranscriptModal";
 import { TrialView } from "./components/TrialView";
 import { VerdictScreen } from "./components/VerdictScreen";
 import { setApiKey, validateApiKey } from "./store/settings";
@@ -19,6 +20,8 @@ export default function App() {
   // The case whose verdict the player has watched the jury read out.
   const [heardVerdictOf, setHeardVerdictOf] = useState<unknown>(null);
   const verdict = useGame((s) => s.verdict);
+  const reset = useGame((s) => s.reset);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -37,6 +40,15 @@ export default function App() {
   const inTrial = phase !== "setup" && phase !== "caseFile";
   const verdictHeard = inTrial && !!verdict && heardVerdictOf === caseFile;
   const inCourt = inTrial && !verdictHeard;
+  useEffect(() => { window.scrollTo(0, 0); }, [phase]);
+  // The trial only lives in this tab, so ask before a refresh throws it away.
+  const atStake = !!caseFile && !verdict;
+  useEffect(() => {
+    if (!atStake) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [atStake]);
   const finishTrial = useCallback(() => {
     setHeardVerdictOf(useGame.getState().caseFile);
     window.scrollTo(0, 0);
@@ -44,11 +56,13 @@ export default function App() {
   const openCaseFile = useCallback(() => setCaseFileOpen(true), []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeCaseFile = useCallback(() => setCaseFileOpen(false), []);
+  const closeTranscript = useCallback(() => setTranscriptOpen(false), []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const modals = (
     <>
-      {settingsOpen && <SettingsModal dismissable onClose={closeSettings} />}
+      {settingsOpen && <SettingsModal dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
+      {transcriptOpen && <TranscriptModal entries={useGame.getState().transcript} onClose={closeTranscript} />}
       {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} onClose={closeCaseFile} />}
     </>
   );
@@ -71,6 +85,7 @@ export default function App() {
     <ApiKeyGate>
       <header className="site-header">
         <span className="site-title">Clanker Court</span>
+        {inTrial && <button onClick={() => setTranscriptOpen(true)}>Transcript</button>}
         {inTrial && caseFile && <button onClick={openCaseFile}>Case File</button>}
         <button onClick={openSettings}>Settings</button>
       </header>

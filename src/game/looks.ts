@@ -32,7 +32,7 @@ export type Looks = Record<string, Look>; // by witness id
 // Red and blue suits belong to the lawyers. Yellow, white and gray heads are the defense,
 // the prosecutor and the defendant, so witnesses stay clear of those.
 export const WITNESS_COLORS = [
-  "#4fae9b", "#e07b4f", "#a994cf", "#7fae5a", "#4c5a6e", "#d98aa6", "#8a5f47", "#6fb3d1",
+  "#4fae9b", "#e07b4f", "#a994cf", "#7fae5a", "#4c5a6e", "#d98aa6", "#b3bd4a", "#6fb3d1",
 ];
 
 // The first match wins, so the more specific jobs come first.
@@ -99,6 +99,8 @@ export function buildLooks(witnesses: CaseFile["witnesses"], suggested?: unknown
     if (prop !== "none" && used.has(prop)) prop = "none";
     used.add(hat).add(prop);
     let extra = oneOf(EXTRAS, s.extra) ?? EXTRAS[(h >>> 8) % EXTRAS.length];
+    // A low brim, glasses and raised eyebrows don't all fit on one face.
+    if (extra === "glasses" && (hat === "policeCap" || hat === "headMirror")) extra = "none";
     // Someone with nothing else to tell them apart gets at least one small thing.
     if (hat === "none" && prop === "none" && extra === "none") extra = "bowTie";
     looks[w.id] = {

@@ -1,12 +1,12 @@
 import type { CaseFile } from "../game/types";
 import { CloseIcon } from "./Icons";
-import { useEscape } from "./useEscape";
+import { useDialog } from "./useDialog";
 
 export function CaseFileModal({ caseFile, onClose }: { caseFile: CaseFile; onClose: () => void }) {
-  useEscape(onClose);
+  const dialog = useDialog(onClose);
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="panel sheet" role="dialog" aria-label="Case file" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} tabIndex={-1} className="panel sheet" role="dialog" aria-modal="true" aria-label="Case file" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{caseFile.title}</h2>
           <button className="icon" aria-label="Close" onClick={onClose}><CloseIcon /></button>

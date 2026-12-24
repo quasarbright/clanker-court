@@ -395,13 +395,11 @@ export function addHeldProp(prop: Prop | "gavel" | "folder", x: number, y: numbe
       }
       break;
     }
-    case "folder": {
-      const o = box(0.5, 0.62, 0.07, "#c9a25c", [x + 0.2, y + 0.27, z + 0.08], g, 0.02);
-      o.rotation.set(-0.2, 0.1, 0.1);
-      const q = box(0.45, 0.56, 0.05, "#fbf8f0", [x + 0.23, y + 0.31, z + 0.04], g, 0.01);
-      q.rotation.copy(o.rotation);
+    case "folder":
+      // Hanging from the hand, flat against the leg.
+      box(0.07, 0.52, 0.64, "#c9a25c", [x - 0.03, y - 0.27, z + 0.04], g, 0.02).rotation.x = 0.12;
+      box(0.04, 0.48, 0.6, "#fbf8f0", [x + 0.03, y - 0.24, z + 0.05], g, 0.01).rotation.x = 0.12;
       break;
-    }
     case "gavel": {
       const k = new THREE.Group();
       k.position.set(x, y, z);

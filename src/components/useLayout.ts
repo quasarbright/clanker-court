@@ -17,7 +17,7 @@ function measure(): Screen {
   const h = v && !zoomed ? Math.min(window.innerHeight, v.height) : window.innerHeight;
   const full = document.documentElement.clientHeight;
   const layout: Layout = w < 700 ? "narrow" : Math.max(h, full) < 600 && w > full ? "side" : "wide";
-  return { w, h, top: v && !zoomed ? v.offsetTop : 0, layout, typing: h < 430 && layout === "narrow" };
+  return { w, h, top: v && !zoomed ? v.offsetTop : 0, layout, typing: h < (layout === "narrow" ? 480 : layout === "side" ? 400 : 0) };
 }
 
 export function useScreen(): Screen {

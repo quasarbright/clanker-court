@@ -7,7 +7,7 @@ import type {
   TranscriptEntry,
   TrialState,
 } from "../game/types";
-import { sideForRole, speakerLabel } from "../game/types";
+import { MAX_QUESTIONS_PER_EXAM, sideForRole, speakerLabel } from "../game/types";
 import {
   advanceExam,
   appendStatement,
@@ -174,7 +174,7 @@ export const useGame = create<GameStore>((set, get) => {
       outcome = entry(
         "system",
         "Court",
-        `The question is withdrawn. The ${exam.examiner} moves on.`,
+        `The question is struck, and it still counts as one of the ${exam.examiner}'s ${MAX_QUESTIONS_PER_EXAM}.`,
         { at: contextOf(exam) },
       );
     } else {
@@ -231,7 +231,7 @@ export const useGame = create<GameStore>((set, get) => {
           entry(
             "verdict",
             "Jury",
-            `We find the defendant ${v.guilty ? "GUILTY" : "NOT GUILTY"}. ${v.rationale}`,
+            `We find the defendant ${v.guilty ? "guilty" : "not guilty"}. ${v.rationale}`,
             { outcome: v.guilty ? "guilty" : "notGuilty" },
           ),
         ],

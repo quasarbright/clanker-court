@@ -17,6 +17,7 @@ const POSES: Record<Pose, [Vec, Vec, Vec, Vec]> = {
   point: [[-0.72, 0.5, 0.14], [-0.42, 0.55, 0.66], [0.86, 1.0, 0.35], [1.2, 1.17, 0.8]],
   rail: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.68, 0.52, 0.2], [0.4, 0.5, 0.62]],
   gavel: [[-0.8, 0.55, 0.35], [-0.45, 0.62, 0.75], [0.85, 0.75, 0.2], [0.75, 1.12, 0.42]],
+  stand: [[-0.72, 0.5, 0.0], [-0.7, 0.2, 0.2], [0.74, 0.52, 0.16], [0.62, 0.62, 0.58]],
   desk: [[-0.74, 0.5, 0.2], [-0.4, 0.52, 0.72], [0.74, 0.5, 0.2], [0.4, 0.52, 0.72]],
   hold: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.8, 0.52, -0.05], [0.76, 0.88, 0.16]],
 };
@@ -85,8 +86,8 @@ export class Robot {
   get yaw() {
     return this.head.rotation.y;
   }
-  setPose(name: Pose) {
-    if (this.poseName === name) return;
+  setPose(name: Pose): boolean {
+    if (this.poseName === name) return false;
     this.poseName = name;
     if (!this.arms.has(name)) {
       const pair = this.buildArms(name);
@@ -95,6 +96,7 @@ export class Robot {
     }
     for (const [k, p] of this.arms) p.left.visible = p.right.visible = k === name;
     this.swing(0);
+    return true;
   }
   // Turn the working arm at the shoulder: 0 is in place, 1 is fully lowered.
   swing(t: number) {
@@ -254,10 +256,8 @@ export class Robot {
           tube([[Hd.x + 0.1, Hd.y + a, Hd.z + 0.06], [Hd.x + 0.07, Hd.y + a, Hd.z + 0.19], [Hd.x - 0.04, Hd.y + a, Hd.z + 0.21], [Hd.x - 0.09, Hd.y + a, Hd.z + 0.12]], 0.042, skin, shoulder, 10);
         }
       }
-      if (s < 0 && c.prop === "folder") {
+      if (s < 0 && c.prop === "folder" && pose === "stand") {
         addHeldProp("folder", Hd.x, Hd.y, Hd.z, shoulder);
-        // The thumb folds over the front of it.
-        link(V(Hd.x, Hd.y + 0.02, Hd.z + 0.1), V(Hd.x + 0.13, Hd.y + 0.05, Hd.z + 0.16), 0.05, skin, shoulder);
       }
       const arm = bake(g);
       arm.position.copy(S);
@@ -279,7 +279,7 @@ function buildEyes(g: THREE.Group, w: number, size: number) {
 function buildBrows(g: THREE.Group, w: number, h: number, f: Face) {
   const [angle, lift] = f.brow!;
   for (const s of [-1, 1]) {
-    const y = 0.06 * h + 0.125 * f.eye + 0.075 + lift, a = angle * s, x = s * w * 0.2;
+    const y = Math.min(0.06 * h + 0.125 * f.eye + 0.075 + lift, h / 2 - 0.13), a = angle * s, x = s * w * 0.2;
     const c = Math.cos(a) * 0.1, q = Math.sin(a) * 0.1;
     link(V(x - c, y - q, 0.01), V(x + c, y + q, 0.01), 0.022, INK, g, 8);
   }

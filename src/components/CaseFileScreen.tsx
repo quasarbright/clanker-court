@@ -40,7 +40,7 @@ export function CaseFileScreen() {
               <div key={i} className="card">
                 <strong>{e.name}</strong>
                 {!e.inPolicePossession && (
-                  <span className="tag" style={{ marginLeft: 8, background: "var(--accent-muted)", color: "var(--fg-muted)" }}>
+                  <span className="tag" style={{ marginLeft: 8 }}>
                     not in possession
                   </span>
                 )}

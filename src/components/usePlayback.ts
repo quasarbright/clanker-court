@@ -19,9 +19,13 @@ export function next(p: Position, starts: number[], lines: number): Position {
 const LETTERS_PER_SECOND = 70;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// The words wait for the moment in the room: the gavel comes down, the foreman gets up.
+const holdMs = (e: TranscriptEntry | null) => (reducedMotion() ? 0 : e?.kind === "ruling" ? 550 : e?.kind === "verdict" ? 900 : 0);
+
 // How long a line stays up before moving on by itself. Null means it waits for the player.
 function autoAdvanceMs(e: TranscriptEntry, mySpeaker: string): number | null {
   if (e.kind === "objection") return 1500; // a held breath before the ruling
+  if (e.kind === "system") return 1200 + Math.max(0, e.text.length - 40) * 20; // the clerk's notices
   if (e.speaker === mySpeaker) return 1300; // the player wrote it
   return null;
 }
@@ -41,19 +45,20 @@ export function usePlayback(transcript: TranscriptEntry[], capacity: number, myS
 
   // Letters appear quickly, and a press shows the rest at once.
   const key = `${entry?.id}/${page}`;
+  const hold = page === 0 ? holdMs(entry) : 0;
   const [typed, setTyped] = useState({ key: "", count: 0 });
   const count = typed.key === key ? typed.count : 0;
   const done = count >= text.length;
   useEffect(() => {
     if (!text) return;
-    const start = performance.now();
+    const start = performance.now() + hold;
     const timer = setInterval(() => {
-      const n = reducedMotion() ? text.length : Math.ceil(((performance.now() - start) / 1000) * LETTERS_PER_SECOND);
+      const n = reducedMotion() ? text.length : Math.max(0, Math.ceil(((performance.now() - start) / 1000) * LETTERS_PER_SECOND));
       setTyped((t) => (t.key === key && t.count >= n ? t : { key, count: Math.min(n, text.length) }));
       if (n >= text.length) clearInterval(timer);
     }, 40);
     return () => clearInterval(timer);
-  }, [key, text]);
+  }, [key, text, hold]);
 
   const holds = lastLine && lastPage && holdsForInput;
   const reading = !!entry;

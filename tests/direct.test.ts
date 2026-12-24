@@ -36,5 +36,9 @@ test("every kind of line has a shot, and the person speaking is in it", () => {
 test("mood comes from the words", () => {
   expect(moodOf("I was at the bar.")).toBe("talk");
   expect(moodOf("I was terrified.")).toBe("worriedTalk");
-  expect(moodOf("Absolutely not.")).toBe("sternTalk");
+  expect(moodOf("That's a lie.")).toBe("sternTalk");
+  // Words that only sound like a feeling would read as a clue.
+  for (const plain of ["She didn't seem nervous at all.", "No, I wasn't scared.", "I was not afraid of him.", "He was terribly polite.", "Good morning!"]) {
+    expect(moodOf(plain)).toBe("talk");
+  }
 });

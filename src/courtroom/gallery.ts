@@ -23,7 +23,7 @@ const shots: Record<string, Shot> = {
   objection: { ...none, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
   prosecutorObjects: { ...none, view: "prosecutor", faces: { prosecutor: "shout" }, poses: { prosecutor: "point" } },
   ruling: { ...none, view: "judge", faces: { judge: "talk" } },
-  verdict: { ...none, witnessId: null, view: "jury", faces: { jury: "talk" } },
+  verdict: { ...none, witnessId: null, view: "jury", faces: { jury: "talk" }, foremanStands: true },
   deliberating: { ...none, witnessId: null, view: "jury", juryTalks: true },
   opening: { ...none, witnessId: null, view: "statement", addressing: "prosecutor", faces: { prosecutor: "talk" } },
   openingClose: { ...none, witnessId: null, view: "address", addressing: "prosecutor", faces: { prosecutor: "talk" } },

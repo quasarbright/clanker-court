@@ -19,6 +19,7 @@ export interface Shot {
   poses: Partial<Record<Lawyer, Pose>>;
   talking: Seat | null;
   gavel?: boolean;
+  foremanStands?: boolean;
   juryTalks?: boolean; // the jurors turn to each other
 }
 
@@ -30,11 +31,14 @@ export function lawyerNamed(speaker: string): Lawyer | null {
   return speaker === "Prosecutor" ? "prosecutor" : speaker === "Defense" ? "defense" : null;
 }
 
-// How a witness looks while answering, read only from the words they say out loud.
+// How a witness looks while answering, read only from the words they say out loud. Players look for
+// clues in a face, so it only changes when the witness plainly says how they feel. Everything
+// else, "She didn't seem nervous" included, gets the everyday face.
 export function moodOf(answer: string): "talk" | "worriedTalk" | "sternTalk" {
-  const t = answer.toLowerCase();
-  if (/!|how dare|absolutely not|that's a lie|i resent|ridiculous|nonsense/.test(t)) return "sternTalk";
-  if (/afraid|scared|terrified|scream|horribl|terribl|awful|sorry|nervous|i should have|didn't want to|panick|shaking|crying|cried/.test(t)) return "worriedTalk";
+  const t = answer.toLowerCase().replace(/’/g, "'");
+  if (/\bhow dare\b|\bthat's (a lie|ridiculous|absurd|nonsense)|\bi resent\b/.test(t)) return "sternTalk";
+  const feeling = "(so |very |really |just |too |a little |honestly |terribly )*(afraid|scared|terrified|frightened|nervous|ashamed|worried|shaking|crying)";
+  if (new RegExp(`\\bi('m| am| was) ${feeling}\\b`).test(t) || /\bi'm (so|very|truly) sorry\b|\bi (panicked|should have (said|told|done|stopped|called)|froze|cried)\b/.test(t)) return "worriedTalk";
   return "talk";
 }
 
@@ -70,7 +74,7 @@ export function shotForEntry(e: TranscriptEntry, page: number, defendantId: stri
         faces: { witness: id === defendantId ? "talk" : moodOf(e.text) },
       };
     case "verdict":
-      return { ...base(null), view: "jury", faces: { jury: "talk" }, talking: "jury" };
+      return { ...base(null), view: "jury", faces: { jury: "talk" }, talking: "jury", foremanStands: true };
     default:
       return id && e.at?.moment !== "excused"
         ? { ...base(id), view: "witness" }

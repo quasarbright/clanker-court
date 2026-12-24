@@ -19,13 +19,19 @@ interface Camera {
   // controls don't cover. The lens is chosen to fit it, so a view works at any window shape.
   fit: [w: number, h: number];
 }
-const VIEWS: Record<View, Camera> = {
-  wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [13.4, 5.86] },
+// Views that sit close enough together for the camera to travel between them. Anything else is a cut:
+// halfway between two lawyers there's only an empty room to look at.
+const NEIGHBORS = ["judge/witness", "witness/judge"];
+const canTravel = (a: View, b: View) => a === b || a === "wide" || b === "wide" || NEIGHBORS.includes(`${a}/${b}`);
+
+const VIEWS: Record<View | "bench", Camera> = {
+  wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [14.6, 6.3] },
+  bench: { from: [0.4, 4.3, 8.4], at: [0.95, 2.05, -2.6], fit: [7.0, 4.4] }, // the wide view on a narrow screen
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
   witness: { from: [0.9, 2.8, 0.85], at: [3.6, 2.38, -1.95], fit: [2.5, 2.4] },
   prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
   defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
-  jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.6, -2.2], fit: [4.7, 2.75] },
+  jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.72, -2.2], fit: [4.7, 3.0] },
   statement: { from: [0.8, 3.2, -1.5], at: [-4.35, 2.32, -1.35], fit: [6.6, 3.2] },
   address: { from: [-3.1, 2.7, -2.0], at: [-3.9, 2.2, 0.6], fit: [2.4, 2.65] },
 };
@@ -45,6 +51,8 @@ const PLACES = {
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const MOVE_MS = 700;
+const FOREMAN = 5; // in the middle of the back row
+const FOREMAN_SEAT = 1.0;
 
 export interface Rect { x: number; y: number; w: number; h: number }
 interface Aim { from: THREE.Vector3; at: THREE.Vector3; fit: [number, number]; frame: Rect }
@@ -65,6 +73,9 @@ export class Stage {
   private frame: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private aim: Aim | null = null; // where the camera is now
   private tween: { start: number; from: Aim; to: Aim; yaws: [Robot, number, number][] } | null = null;
+  private entering: (() => void) | null = null; // what changes once the camera has arrived
+  private standing: { start: number; from: number; to: number } | null = null; // the jury's foreman
+  private fill!: THREE.DirectionalLight;
   private swing: { robot: Robot; start: number; kind: "raise" | "gavel" } | null = null;
   private raf = 0;
   private timers = { talk: 0, blink: 0 };
@@ -108,7 +119,7 @@ export class Stage {
       const back = i >= 4;
       const j = new Robot(c, { legs: false, arms: false });
       // The back row sits higher and between the front row's heads, so every face shows.
-      j.root.position.set(-1.7 + (i % 4) * 1.04 + (back ? 0.28 : 0), back ? 1.0 : 0.22, back ? -1.05 : -0.02);
+      j.root.position.set(-1.7 + (i % 4) * 1.04 + (back ? 0.28 : 0), back ? FOREMAN_SEAT : 0.22, back ? -1.05 : -0.02);
       j.root.scale.setScalar(0.84);
       box.add(j.root);
       this.jurors.push(j);
@@ -143,23 +154,61 @@ export class Stage {
   }
 
   show(shot: Shot) {
-    const before = this.shot;
+    const before = this.shot, viewBefore = before && this.view;
     this.shot = shot;
-    this.setFaces(shot);
     for (const r of this.everyone()) r.setBlink(false);
     this.setTalking(false);
 
     const onStand = shot.witnessId === this.defendantId ? this.people.defendant : this.witness(shot.witnessId);
     for (const w of this.witnesses.values()) w.root.visible = w === onStand;
-    const cut = !before || before.addressing !== shot.addressing || before.witnessId !== shot.witnessId;
-    for (const who of ["prosecutor", "defense"] as const) {
-      this.pose(this.people[who], shot.poses[who] ?? (shot.addressing ? "rest" : "desk"));
-      // During a statement the other lawyer would only be a shoulder behind the one talking.
-      this.people[who].root.visible = !shot.addressing || shot.addressing === who;
+    const shouting = Object.values(shot.faces).includes("shout");
+    const cut = !before || reducedMotion() || shouting || before.addressing !== shot.addressing
+      || before.witnessId !== shot.witnessId || !canTravel(viewBefore!, this.view);
+    // While the camera travels, whoever just spoke keeps their face and their pose.
+    const arrive = () => {
+      this.setFaces(shot);
+      this.setPoses(shot);
+      this.hideStragglers();
+    };
+    for (const p of Object.values(this.people)) p.root.visible = true;
+    for (const j of this.jurors) j.root.visible = true;
+    if (cut) arrive();
+    else {
+      this.setFaces({ ...shot, faces: { ...before.faces, ...shot.faces } });
+      this.setPoses({ ...shot, poses: { ...before.poses, ...shot.poses } });
     }
+    this.entering = cut ? null : arrive;
+    this.stand(!!shot.foremanStands);
     this.jurors.forEach((j, i) => j.turnHead(shot.juryTalks ? (i % 2 ? -0.62 : 0.62) : this.view === "wide" ? 0.18 : 0));
-    if (shot.gavel && !before?.gavel) this.swing = { robot: this.people.judge, start: performance.now() + 250, kind: "gavel" };
+    if (shot.gavel && !before?.gavel) this.swing = { robot: this.people.judge, start: performance.now() + (cut || viewBefore === this.view ? 200 : MOVE_MS), kind: "gavel" };
     this.moveTo(shot, cut);
+  }
+
+  private setPoses(shot: Shot) {
+    for (const who of ["prosecutor", "defense"] as const) {
+      this.pose(this.people[who], shot.poses[who] ?? (shot.addressing ? "stand" : "desk"));
+    }
+  }
+
+  // Close up, the people next to the subject would only be a sleeve or a shoulder at the edge.
+  private hideStragglers() {
+    const { judge, prosecutor, defense, defendant } = this.people, shot = this.shot!;
+    if (shot.addressing) (shot.addressing === "defense" ? prosecutor : defense).root.visible = false;
+    if (this.view === "witness") {
+      judge.root.visible = defense.root.visible = false;
+      defendant.root.visible = shot.witnessId === this.defendantId;
+    }
+    if (this.view === "judge") for (const j of this.jurors) j.root.visible = false;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  // The foreman gets up to read the verdict.
+  private stand(up: boolean) {
+    const y = this.jurors[FOREMAN].root.position, to = FOREMAN_SEAT + (up ? 0.5 : 0);
+    if (Math.abs((this.standing?.to ?? y.y) - to) < 0.01) return;
+    if (reducedMotion()) y.y = to;
+    else this.standing = { start: performance.now() + 100, from: y.y, to };
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   setTalking(on: boolean) {
@@ -239,6 +288,15 @@ export class Stage {
     const fill = new THREE.DirectionalLight("#fff3df", 0.9);
     fill.position.set(1, 5, -9);
     scene.add(fill);
+    if (shadows) {
+      this.fill = fill;
+      fill.target.position.set(-3.9, 1.5, 0.6);
+      scene.add(fill.target);
+      // And one from the witness's side, for the prosecutor's face at their table.
+      const side = new THREE.DirectionalLight("#fff3df", 0.75);
+      side.position.set(8, 5, 5);
+      scene.add(side);
+    }
     if (!shadows) return;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(2048);
@@ -299,21 +357,21 @@ export class Stage {
     const defendantTestifies = shot.witnessId === this.defendantId;
     this.people.defendant.setFace(defendantTestifies && shot.faces.witness ? shot.faces.witness : face("defendant"));
     this.witness(shot.witnessId)?.setFace(face("witness"));
-    this.jurors.forEach((j, i) => j.setFace(i === 5 ? face("jury") : "neutral")); // the foreman speaks
+    this.jurors.forEach((j, i) => j.setFace(i === FOREMAN ? face("jury") : "neutral")); // the foreman speaks
   }
 
   private speaker(): Robot | null {
     const s = this.shot;
     if (!s?.talking) return null;
-    if (s.talking === "jury") return this.jurors[5];
+    if (s.talking === "jury") return this.jurors[FOREMAN];
     if (s.talking === "witness") return s.witnessId === this.defendantId ? this.people.defendant : this.witness(s.witnessId);
     return this.people[s.talking];
   }
 
   private pose(r: Robot, pose: Pose) {
     const now = performance.now();
-    r.setPose(pose);
-    if (pose === "point" && !reducedMotion()) {
+    if (!r.setPose(pose)) return;
+    if (pose === "point" && !reducedMotion() && !Object.values(this.shot!.faces).includes("shout")) {
       this.swing = { robot: r, start: now, kind: "raise" };
       r.swing(1);
     }
@@ -339,7 +397,9 @@ export class Stage {
       const yaw = close ? p.closeYaw ?? p.yaw : p.yaw;
       yaws.push([r, cut ? yaw : was, yaw]);
     }
-    const v = VIEWS[this.view];
+    // People talking to the jury face away from the windows, so they get a light of their own.
+    this.fill.intensity = shot.addressing ? 2.6 : 0.9;
+    const v = VIEWS[this.view === "wide" && this.narrow ? "bench" : this.view];
     const to: Aim = {
       from: new THREE.Vector3(...v.from), at: new THREE.Vector3(...v.at), fit: [...v.fit], frame: this.frame,
     };
@@ -385,8 +445,18 @@ export class Stage {
       this.frames.push(now);
       if (t === 1) {
         this.tween = null;
+        this.entering?.();
+        this.entering = null;
         this.easeOff();
       } else this.invalidate();
+    }
+    if (this.standing) {
+      const { start, from, to } = this.standing;
+      const t = Math.min(1, Math.max(0, (now - start) / 450));
+      this.jurors[FOREMAN].root.position.y = from + (to - from) * ease(t);
+      this.renderer.shadowMap.needsUpdate = true;
+      if (t === 1) this.standing = null;
+      else this.invalidate();
     }
     if (this.swing) {
       const { robot, start, kind } = this.swing;

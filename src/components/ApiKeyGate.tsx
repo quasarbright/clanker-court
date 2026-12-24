@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
-import { useEscape } from "./useEscape";
+import { CloseIcon } from "./Icons";
+import { useDialog } from "./useDialog";
 import {
   DEFAULT_MODEL,
   clearApiKey,
@@ -38,7 +39,8 @@ function fuzzyMatch(model: string, query: string): boolean {
   return true;
 }
 
-export function SettingsModal({ onClose, dismissable }: { onClose: () => void; dismissable: boolean }) {
+export function SettingsModal({ onClose, dismissable, onQuit }: { onClose: () => void; dismissable: boolean; onQuit?: () => void }) {
+  const [quitting, setQuitting] = useState(false);
   const [key, setKey] = useState(getApiKey());
   const savedModel = getSavedModel();
   const [modelQuery, setModelQuery] = useState(savedModel ?? DEFAULT_MODEL);
@@ -87,7 +89,7 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
     onClose();
   }
 
-  useEscape(onClose, dismissable);
+  const dialog = useDialog(() => { if (dismissable) onClose(); });
 
   function removeKey() {
     clearApiKey();
@@ -96,13 +98,18 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
 
   return (
     <div className="modal-backdrop" onClick={dismissable ? onClose : undefined}>
-      <div className="panel modal stack" onClick={(e) => e.stopPropagation()}>
-        <h2>Settings</h2>
+      <div ref={dialog} tabIndex={-1} className="panel sheet settings" role="dialog" aria-modal="true" aria-label="Settings" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <h2>Settings</h2>
+          {dismissable && <button className="icon" aria-label="Close" onClick={onClose}><CloseIcon /></button>}
+        </div>
+        <div className="sheet-body stack">
 
         <div>
           <label>
             OpenRouter API key <span style={{ color: "var(--danger)" }}>*</span>
           </label>
+          <div className="field-row">
           <input
             type="password"
             value={key}
@@ -110,20 +117,15 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
             placeholder="sk-or-..."
             autoFocus={!key}
           />
-          <div className="row" style={{ marginTop: 6, justifyContent: "space-between", alignItems: "flex-start" }}>
-            <p className="muted" style={{ fontSize: "0.8rem", margin: 0 }}>
+          {key && <button className="danger" onClick={removeKey}>Remove</button>}
+          </div>
+            <p className="muted" style={{ fontSize: "0.9rem", margin: "6px 0 0" }}>
               Required. You can{" "}
               <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">
                 create one at openrouter.ai/keys
               </a>
               . It's stored only in your browser and sent only to OpenRouter.
             </p>
-            {key && (
-              <button style={{ fontSize: "0.8rem", padding: "3px 8px", flexShrink: 0, color: "var(--danger)", borderColor: "var(--danger-line)" }} onClick={removeKey}>
-                Remove
-              </button>
-            )}
-          </div>
           {keyError && (
             <p style={{ color: "var(--danger)", fontSize: "0.85rem", margin: "6px 0 0" }}>{keyError}</p>
           )}
@@ -177,6 +179,20 @@ export function SettingsModal({ onClose, dismissable }: { onClose: () => void; d
           <button className="primary" onClick={validateAndSave} disabled={!key.trim() || validating}>
             {validating ? "Checking key..." : "Save"}
           </button>
+        </div>
+        {onQuit && (
+          <div className="quit">
+            {quitting ? (
+              <>
+                <p>This ends the trial, and the case can't be played again.</p>
+                <button onClick={() => setQuitting(false)}>Keep Playing</button>
+                <button className="danger" onClick={() => { onClose(); onQuit(); }}>Quit Trial</button>
+              </>
+            ) : (
+              <button className="danger" onClick={() => setQuitting(true)}>Quit Trial...</button>
+            )}
+          </div>
+        )}
         </div>
       </div>
     </div>

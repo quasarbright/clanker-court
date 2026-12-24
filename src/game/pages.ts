@@ -24,5 +24,5 @@ export function pageStarts(text: string, capacity: number): number[] {
 }
 
 export function pageText(text: string, starts: number[], page: number): string {
-  return text.slice(starts[page], starts[page + 1]).trim();
+  return text.slice(starts[page], starts[page + 1]).trim().replace(/\n{2,}/g, "\n");
 }
