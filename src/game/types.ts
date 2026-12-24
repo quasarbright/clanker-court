@@ -9,7 +9,8 @@ export type Role = "prosecutor" | "defense";
 export interface POI {
   id: string;
   name: string;
-  role: string; // their relationship to the case, e.g. "the victim's brother"
+  role: string; // public: their relationship to the case, e.g. "the victim's brother"
+  secret?: string; // what they hide; gives the author a place for it, so it stays out of role
   personality: string;
   relationships: string; // free text describing ties to other POIs
   isDefendant: boolean;
@@ -20,7 +21,8 @@ export interface POI {
 export interface Evidence {
   id: string;
   name: string;
-  description: string;
+  description: string; // public: what investigators can tell from it
+  truth?: string; // what really happened with it; never leaves the story
   inPolicePossession: boolean;
 }
 
@@ -30,7 +32,8 @@ export interface TrueStory {
   charge: string; // the criminal charge against the defendant
   defendantId: string;
   groundTruthGuilty: boolean; // whether the defendant actually did it
-  timeline: string[];
+  timeline: string[]; // the full truth, shown only with the verdict
+  publicRecord: string[]; // what police had established before the trial
   evidence: Evidence[];
   pois: POI[];
 }

@@ -205,7 +205,12 @@ function extractJSON(raw: string): unknown {
   }
 }
 
-export async function chatJSON<T>(messages: ChatMessage[], opts: ChatOptions = {}): Promise<T> {
+// `isComplete` rejects a reply that parses but is missing parts, so it is asked for again.
+export async function chatJSON<T>(
+  messages: ChatMessage[],
+  opts: ChatOptions = {},
+  isComplete: (reply: T) => boolean = () => true,
+): Promise<T> {
   const augmented: ChatMessage[] = [
     ...messages,
     { role: "system", content: "Respond with valid JSON only. No prose, no code fences." },
@@ -219,10 +224,12 @@ export async function chatJSON<T>(messages: ChatMessage[], opts: ChatOptions = {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const raw = await chat(augmented, { ...opts, jsonMode: true });
     try {
-      return extractJSON(raw) as T;
+      const reply = extractJSON(raw) as T;
+      if (!isComplete(reply)) throw new OpenRouterError("The AI's reply was missing something.");
+      return reply;
     } catch (e) {
       lastErr = e as Error;
-      console.warn(`[openrouter] JSON parse failed (attempt ${attempt}/${maxAttempts}):`, (e as Error).message);
+      console.warn(`[openrouter] Unusable reply (attempt ${attempt}/${maxAttempts}):`, (e as Error).message);
     }
   }
   throw lastErr;
