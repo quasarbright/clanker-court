@@ -188,15 +188,15 @@ function StatementControls({ kind, layout, onSent }: { kind: "opening" | "closin
   );
 }
 
-function WitnessControls({ portraits, onSent }: { portraits: Record<string, string>; onSent: () => void }) {
+function WitnessControls({ portraits, onSent, resting, setResting }: {
+  portraits: Record<string, string>; onSent: () => void; resting: boolean; setResting: (on: boolean) => void;
+}) {
   const state = useGame();
   const left = remainingWitnesses(state);
-  const [resting, setResting] = useState(false);
-  const rest = () => { onSent(); state.restAsCaller(); };
+  const rest = () => { setResting(false); onSent(); state.restAsCaller(); };
   if (resting) {
     return (
       <Controls kind="rest" key="rest">
-        <p className="hint">You won't be able to call anyone else after this.</p>
         <button onClick={() => setResting(false)}>Keep Calling</button>
         <button className="primary" onClick={rest}>Rest Your Case</button>
       </Controls>
@@ -230,6 +230,7 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   const state = useGame();
   const { transcript, error, busy, busyLabel, verdict } = state;
   const defendantId = state.caseFile?.defendant.id ?? "";
+  const [resting, setResting] = useState(false); // the player is asked to confirm resting their case
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [portraits, setPortraits] = useState<Record<string, string>>({});
   const hud = useRef<HTMLElement>(null);
@@ -310,16 +311,17 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
     if (!entry) {
       who = prompt.kind === "opening" ? "Your Opening Statement"
         : prompt.kind === "closing" ? "Your Closing Statement"
-        : prompt.kind === "pickWitness" ? (remainingWitnesses(state).length ? "Call a Witness" : "No Witnesses Left to Call")
+        : prompt.kind === "pickWitness" ? (resting ? "Rest Your Case?" : remainingWitnesses(state).length ? "Call a Witness" : "No Witnesses Left to Call")
         : prompt.kind === "question" ? `Your Question for ${state.exam?.witnessName}`
         : speakerLabel(state.exam!.examiner);
+      if (prompt.kind === "pickWitness" && resting) blank = <p className="text">You won't be able to call anyone else after this.</p>;
       if (prompt.kind === "objection") blank = <p className="text">{prompt.question}</p>;
     }
     if (prompt.kind === "question") sub = ""; // the controls say which question this is
     controls =
       prompt.kind === "opening" ? <StatementControls key="opening" kind="opening" layout={layout} onSent={onSent} />
       : prompt.kind === "closing" ? <StatementControls key="closing" kind="closing" layout={layout} onSent={onSent} />
-      : prompt.kind === "pickWitness" ? <WitnessControls key="call" portraits={portraits} onSent={onSent} />
+      : prompt.kind === "pickWitness" ? <WitnessControls key="call" portraits={portraits} onSent={onSent} resting={resting} setResting={setResting} />
       : prompt.kind === "question" ? <QuestionControls key="ask" stage={prompt.stage} onSent={onSent} />
       : prompt.kind === "objection" && <ObjectionControls key={`object-${entry?.id}`} stage={prompt.stage} roomy={layout === "wide" && screen.w >= 1000} onSent={onSent} />;
   } else if (!entry) {

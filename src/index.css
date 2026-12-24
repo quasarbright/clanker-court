@@ -76,6 +76,12 @@ button:disabled { background: #4a4029; border-color: #4a4029; color: #c9bda4; cu
 button.danger { border-color: var(--danger-line); color: var(--danger); }
 button.danger:hover:not(:disabled) { background: #57302a; border-color: var(--danger); }
 .site-header button { padding: 7px 12px; font-size: 0.875rem; }
+.site-header button, .site-title { white-space: nowrap; }
+@media (max-width: 429px) {
+  .site-header { gap: 6px; }
+  .site-header button { padding: 7px 9px; font-size: 0.8125rem; }
+  .site-header .site-title { font-size: 0.9375rem; letter-spacing: 0; }
+}
 button.primary { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 button.primary:hover:not(:disabled) { background: #e8c25a; border-color: #e8c25a; }
 button.primary:disabled { background: #4a4029; border-color: #4a4029; color: #c9bda4; }

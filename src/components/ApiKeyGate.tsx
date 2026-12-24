@@ -182,9 +182,9 @@ export function SettingsModal({ onClose, dismissable, onQuit }: { onClose: () =>
         </div>
         {onQuit && (
           <div className="quit">
+            <p>This ends the trial, and the case can't be played again.</p>
             {quitting ? (
               <>
-                <p>This ends the trial, and the case can't be played again.</p>
                 <button onClick={() => setQuitting(false)}>Keep Playing</button>
                 <button className="danger" onClick={() => { onClose(); onQuit(); }}>Quit Trial</button>
               </>
