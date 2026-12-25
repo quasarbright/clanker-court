@@ -90,6 +90,11 @@ export class Robot {
     this.gaze = x;
     this.showFace(FACES[this.faceName]);
   }
+  // How high the hat or antenna reaches, in the room.
+  get top() {
+    this.root.updateWorldMatrix(true, true);
+    return new THREE.Box3().setFromObject(this.head).max.y;
+  }
   get yaw() {
     return this.head.rotation.y;
   }
