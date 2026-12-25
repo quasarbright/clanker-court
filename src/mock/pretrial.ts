@@ -240,7 +240,7 @@ if (screen === "verdict") {
       [[-x, 0, z + 0.6], [x, 0, z + 0.6]],
     );
     view = front
-      ? { from: [0, 1.9, 14.5], at: [0, screen === "wait" && phone ? 0.95 : 1.65, 6], fit: phone || side ? [6.1, 4.4] : [7, 4.1] }
+      ? { from: [0, 1.9, 14.5], at: [0, screen === "wait" && phone && innerHeight > 600 ? 0.95 : 1.65, 6], fit: phone || side ? [6.1, 4.4] : [7, 4.1] }
       : phone || side ? { from: [0, 2.2, 27], at: [0, 4.9, 0], fit: [12.6, 11.5] } : { from: [0, 2.2, 22], at: [0, 5.0, 0], fit: [20, 12.6] };
   }
 } else {
