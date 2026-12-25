@@ -202,15 +202,17 @@ function shell(on: Solid, line: Line, thick: (angle: number, y: number, groove: 
     const i = Math.round(v * (rows + 1)), angle = u * TAU, from = edge(u);
     if (i === 0) return on.point(angle, from, -0.03); // tucked into the head, so the edge looks thick
     const k = (i - 1) / rows, y = from + (top - from) * Math.sin((k * Math.PI) / 2);
-    const g = thick(angle, y, 1 - k ** 3) * Math.min(1, 0.3 + k * 3.5);
-    const q = on.point(angle, y, g);
-    q[1] += g * Math.max(0, (y - 0.12) / 0.25) ** 2;
+    const meet = Math.max(0, (y - 0.3) / (top - 0.3)) ** 2; // the same height all around where it meets on top
+    const g = (thick(angle, y, 1 - k ** 3) * (1 - meet) + thick(Math.PI / 2, top, 0) * meet) * Math.min(1, 0.3 + k * 3.5);
+    const over = Math.min(1, Math.max(0, (y - 0.12) / (top - 0.12))); // from beside the head to on top of it
+    const q = on.point(angle, y, g * Math.sqrt(1 - over ** 2));
+    q[1] += g * over;
     return q;
   }, p, H, true);
 }
 
 function hair(p: Person, s: Solid, H: Group) {
-  const c = paint(p.hair, 0.66), dark = paint(shade(p.hair, 0.8), 0.7);
+  const c = paint(p.hair, p.style === "short" ? 0.85 : 0.66), dark = paint(shade(p.hair, 0.8), 0.7);
   switch (p.style) {
     case "bun": {
       // Combed back smooth, with the strands showing as shallow grooves.
@@ -427,13 +429,13 @@ function ring(elbow: THREE.Vector3, wrist: THREE.Vector3, t: number, shape: Ring
 // the wrist has no seam. It starts `from` of the way from the elbow to the wrist, `thick` around.
 function hand(elbow: THREE.Vector3, wrist: THREE.Vector3, from: number, thick: number, fingers: THREE.Vector3, palm: THREE.Vector3, s: -1 | 1, shape: HandShape, skin: Paint, parent: Group) {
   const y = fingers.clone().normalize(), z = palm.clone().addScaledVector(y, -palm.dot(y)).normalize(), x = y.clone().cross(z);
-  const start = elbow.clone().lerp(wrist, from), back = start.distanceTo(wrist), turn = 0.06, end = 0.178;
+  const start = elbow.clone().lerp(wrist, from), back = start.distanceTo(wrist), turn = 0.06, end = 0.184;
   const into = wrist.clone().lerp(start, turn / back), out = wrist.clone().addScaledVector(y, turn);
   const bend = new THREE.QuadraticBezierCurve3(into, wrist, out), fore = wrist.clone().sub(start).normalize();
   // Half the width and half the thickness, by the distance past the wrist.
   const outline = new Solid([
     [-back, thick, thick, 0], [-turn, 0.05, 0.045, 0], [0, 0.052, 0.041, 0], [turn, 0.067, 0.041, 0],
-    [0.13, 0.077, 0.036, 0], [0.165, 0.069, 0.027, 0], [end, 0.05, 0.015, 0],
+    [0.1, 0.077, 0.036, 0], [0.135, 0.079, 0.029, 0], [0.16, 0.076, 0.021, 0], [0.175, 0.07, 0.015, 0], [end, 0.055, 0.008, 0],
   ]);
   grid(34, 28, (v, u) => {
     const d = -back + (back + end) * v, k = (d + turn) / (2 * turn);
@@ -441,7 +443,9 @@ function hand(elbow: THREE.Vector3, wrist: THREE.Vector3, from: number, thick: n
     const way = k <= 0 ? fore : k >= 1 ? y : bend.getTangent(k);
     const wide = x.clone().addScaledVector(way, -x.dot(way)).normalize(), deep = wide.clone().cross(way);
     const [, w, t] = outline.at(d);
-    c.addScaledVector(wide, Math.sin(u * TAU) * w).addScaledVector(deep, Math.cos(u * TAU) * t);
+    // Round at the wrist, and squarer across the knuckles, so the outer fingers grow out of it.
+    const e = 1 - 0.3 * Math.min(1, Math.max(0, d / 0.12)), q = Math.sin(u * TAU), o = Math.cos(u * TAU);
+    c.addScaledVector(wide, Math.sign(q) * Math.abs(q) ** e * w).addScaledVector(deep, Math.sign(o) * Math.abs(o) ** e * t);
     return [c.x, c.y, c.z];
   }, skin, parent, true);
 
@@ -459,13 +463,13 @@ function hand(elbow: THREE.Vector3, wrist: THREE.Vector3, from: number, thick: n
         const a = (deg * Math.PI) / 180;
         return V(at, by + r * Math.sin(a), bz - 0.043 + r - r * Math.cos(a));
       });
-      strand([V(at, 0.12, 0.004), ...around], 0.0225, 0.0195, V(1, 0, 0), skin, h);
+      strand([V(at * 0.7, 0.06, 0.004), V(at * 0.96, 0.12, 0.001), ...around], 0.0265, 0.0185, V(1, 0, 0), skin, h);
       continue;
     }
     const a = closed ? 0.02 : curl + i * 0.04, fan = thumb * (closed ? 0 : 1.5 - i) * (shape === "open" ? 0.07 : 0.02);
-    const pts = [V(at, 0.12, 0), V(at, 0.15, 0)];
+    const pts = [V(at * 0.7, 0.06, 0), V(at * 0.95, 0.12, 0), V(at, 0.15, 0)];
     for (const [k, len] of [[1, 1], [1.8, 0.55], [2.4, 0.45]]) pts.push(pts[pts.length - 1].clone().add(V(fan * L, Math.cos(a * k) * L * len, Math.sin(a * k) * L * len)));
-    strand(pts, 0.0225, 0.018, V(1, 0, 0), skin, h);
+    strand(pts, 0.0275, 0.017, V(1, 0, 0), skin, h);
   }
   const t = thumb, tip = shape === "open" ? 0.15 : 0.122;
   strand(shape === "pinch"

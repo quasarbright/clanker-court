@@ -275,13 +275,13 @@ export class Robot {
       const shoulder = new THREE.Group();
       shoulder.position.copy(S).negate();
       g.add(shoulder);
-      ball(r + 0.02, cloth, S.toArray(), shoulder);
-      link(S, E, r, cloth, shoulder);
+      ball(r + 0.02, cloth, S.toArray(), shoulder, undefined, 32);
+      link(S, E, r, cloth, shoulder, 32);
       const mid = E.clone().lerp(Hd, 0.72);
-      link(E, mid, r * 0.95, cloth, shoulder);
-      if (c.outfit === "suit") link(E.clone().lerp(Hd, 0.74), E.clone().lerp(Hd, 0.8), r * 0.86, "#fbf8f0", shoulder);
+      link(E, mid, r * 0.95, cloth, shoulder, 32);
+      if (c.outfit === "suit") link(E.clone().lerp(Hd, 0.74), E.clone().lerp(Hd, 0.8), r * 0.86, "#fbf8f0", shoulder, 32);
       link(mid, Hd, 0.07, skin, shoulder);
-      ball(0.135, skin, Hd.toArray(), shoulder);
+      ball(0.135, skin, Hd.toArray(), shoulder, undefined, 32);
       const dir = Hd.clone().sub(E).normalize();
       if (pose === "point" && left === s < 0) link(Hd, Hd.clone().addScaledVector(dir, 0.27), 0.05, skin, shoulder);
       else if (s > 0 && c.prop && c.prop !== "folder" && (pose === "hold" || pose === "gavel") && !isWorn(c.prop)) {
