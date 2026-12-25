@@ -381,6 +381,7 @@ ul.facts li { margin: 4px 0; }
 .outside .box .error { overflow-wrap: anywhere; text-align: center; text-wrap: balance; font-size: 1.0625rem; }
 .ideas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: none; }
 .ideas button { white-space: nowrap; padding: 4px 6px; }
+.ideas button:hover:not(:disabled) { border-color: var(--edge); } /* gold would look like a choice */
 .ideas button.on, .ideas button.on:hover:not(:disabled) { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 /* A tap leaves its hover behind on a touch screen, where it would look like a choice. */
 @media (hover: none) { .ideas button:not(.on):hover:not(:disabled) { background: #2b241d; border-color: var(--edge); } }
