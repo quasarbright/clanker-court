@@ -87,6 +87,7 @@ export interface ChatOptions {
   model?: string;
   maxTokens?: number;
   timeoutMs?: number;
+  attempts?: number; // how often chatJSON asks for a usable reply
 }
 
 // A call that never answers would otherwise leave the game waiting forever.
@@ -219,7 +220,7 @@ export async function chatJSON<T>(
     console.log("[DEV_BYPASS] chatJSON called, returning placeholder.");
     return DEV_JSON_RESPONSE as T;
   }
-  const maxAttempts = 3;
+  const maxAttempts = opts.attempts ?? 3;
   let lastErr: Error = new OpenRouterError("Unknown error");
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const raw = await chat(augmented, { ...opts, jsonMode: true });

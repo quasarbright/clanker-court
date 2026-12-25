@@ -410,7 +410,7 @@ export class Stage {
     const defendantTestifies = shot.witnessId === this.defendantId;
     this.people.defendant.setFace(defendantTestifies && shot.faces.witness ? shot.faces.witness : face("defendant"));
     this.witness(shot.witnessId)?.setFace(face("witness"));
-    this.jurors.forEach((j, i) => j.setFace(i === FOREMAN ? face("jury") : "neutral")); // the foreman speaks
+    this.jurors.forEach((j, i) => j.setFace(shot.jurorFaces?.[i] ?? (i === FOREMAN ? face("jury") : "neutral"))); // the foreman speaks
   }
 
   private speaker(): Robot | null {

@@ -7,10 +7,11 @@ import type { PlayerPrompt } from "../game/engine";
 import { objectionsForStage } from "../game/objections";
 import type { ExamStage, TranscriptEntry } from "../game/types";
 import { MAX_QUESTIONS_PER_EXAM, sideForRole, speakerLabel } from "../game/types";
-import { humanLawyers, shotForEntry, shotForPrompt, shotForWaiting, waitingFor } from "../courtroom/direct";
+import { humanLawyers, shotForEntry, shotForPrompt, shotForReaction, shotForWaiting, waitingFor } from "../courtroom/direct";
 import { Courtroom } from "./Courtroom";
 import { TranscriptModal } from "./TranscriptModal";
 import { usePlayback } from "./usePlayback";
+import { useReaction } from "./useReaction";
 import { useFreeFrame, useScreen } from "./useLayout";
 import type { Layout } from "./useLayout";
 
@@ -271,11 +272,16 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
 
   // Once an answer has been read out and it's the player's question next, their lawyer comes into view.
   const myTurnToAsk = prompt?.kind === "question" && caughtUp && play.done;
+  // Once a line has been read out, the camera may look at somebody reacting to it.
+  const said = entry ? (play.heard ? entry : null) : (heard[heard.length - 1] ?? null);
+  const reaction = said && shotForReaction(said);
+  const reacting = useReaction(reaction && said.id);
   const shot = useMemo(() => {
-    if (entry) return shotForEntry(entry, play.page, defendantId, myTurnToAsk);
+    if (reacting && said) return shotForReaction(said)!;
+    if (entry) return shotForEntry(entry, play.page, { heard: play.heard, playerAsksNext: myTurnToAsk });
     if (prompt) return shotForPrompt(state);
     return shotForWaiting(state, transcript.length === 0);
-  }, [entry, play.page, defendantId, myTurnToAsk, prompt, state, transcript.length]);
+  }, [reacting, said, entry, play.page, play.heard, myTurnToAsk, prompt, state, transcript.length]);
 
   const covered = paused || transcriptOpen;
   useEffect(() => {

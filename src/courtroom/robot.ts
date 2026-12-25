@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { Character, Face, FaceName, Pose } from "./characters";
-import { FACES, HEADS } from "./characters";
+import type { Character, Face, FaceName, Pose, Tweak } from "./characters";
+import { FACES, HEADS, randomTweak } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
-import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth } from "./human";
+import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrowAt, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth, humanMouthAt } from "./human";
 import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
 
 const DARK = "#22222a";
@@ -23,8 +23,6 @@ const POSES: Record<Pose, [Vec, Vec, Vec, Vec]> = {
   desk: [[-0.74, 0.5, 0.2], [-0.4, 0.52, 0.72], [0.74, 0.5, 0.2], [0.4, 0.52, 0.72]],
   hold: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.8, 0.52, -0.05], [0.76, 0.88, 0.16]],
 };
-
-const TALKING = new Set(["open"]);
 
 export interface RobotOptions {
   legs?: boolean;
@@ -45,6 +43,7 @@ export class Robot {
   private arms = new Map<Pose, { left: THREE.Group; right: THREE.Group }>();
   private size: { w: number; h: number; d: number };
   private faceName: FaceName = "neutral";
+  private tweak: Tweak = randomTweak("neutral");
   private poseName: Pose | null = null;
   private gaze = 0;
 
@@ -65,26 +64,28 @@ export class Robot {
     this.head.add(bake(this.buildHead()), this.face);
     if (!c.person) this.face.position.z = d / 2 + 0.055;
     this.face.add(this.eyes);
-    this.setFace("neutral");
+    this.showFace(FACES.neutral);
     if (this.opts.arms) this.setPose("rest");
   }
 
   // ---- What the stage changes while the trial plays ----
 
   setFace(name: FaceName) {
+    if (name === this.faceName) return;
     this.faceName = name;
+    this.tweak = randomTweak(name);
     this.showFace(FACES[name]);
   }
   // Open and close the mouth while the words are coming out.
   setTalking(open: boolean) {
     const f: Face = FACES[this.faceName];
-    if (TALKING.has(f.mouth)) this.showFace({ ...f, mouth: open ? "open" : "small" });
+    if (f.closed) this.showFace(open ? f : { ...f, mouth: f.closed });
   }
   get talks() {
-    return TALKING.has(FACES[this.faceName].mouth);
+    return "closed" in FACES[this.faceName];
   }
   setBlink(shut: boolean) {
-    this.eyes.scale.y = shut ? 0.08 : 1;
+    this.eyes.scale.y = shut ? 0.08 : this.tweak.eyes[1];
   }
   turnHead(yaw: number, tilt = 0) {
     this.head.rotation.set(tilt, yaw, 0);
@@ -139,24 +140,35 @@ export class Robot {
 
   private showFace(f: Face) {
     const { w, h } = this.size;
-    const wanted = [`eyes${f.eye}`, `mouth-${f.mouth}`, f.brow || this.c.person ? `brow${f.brow ?? ""}/${f.eye}` : ""];
+    const wanted = [`eyes${f.eye}`, `mouth-${f.mouth}`, ...(f.brow || this.c.person ? ["L", "R"].map((s) => `brow${s}${f.brow ?? ""}/${f.eye}`) : [])];
     for (const key of wanted) {
-      if (!key || this.faceParts.has(key)) continue;
+      if (this.faceParts.has(key)) continue;
       const g = new THREE.Group();
-      const person = this.c.person;
+      const person = this.c.person, side = key.startsWith("browL") ? -1 : 1;
       if (person) {
         if (key.startsWith("eyes")) humanEyes(g, person, f.eye);
         else if (key.startsWith("mouth")) humanMouth(g, person, f.mouth);
-        else humanBrows(g, person, f);
+        else humanBrows(g, person, f, side);
       } else if (key.startsWith("eyes")) buildEyes(g, w, f.eye);
       else if (key.startsWith("mouth")) buildMouth(g, h, f.mouth);
-      else buildBrows(g, w, h, f);
+      else buildBrows(g, w, h, f, side);
       const part = bake(g);
       part.traverse((o) => { o.castShadow = false; });
       (key.startsWith("eyes") ? this.eyes : this.face).add(part);
       this.faceParts.set(key, part);
     }
     for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
+    const { brows, eyes, mouth, flip } = this.tweak, person = this.c.person;
+    [-1, 1].forEach((s, i) => {
+      const part = this.faceParts.get(wanted[2 + i]);
+      if (!part) return;
+      const [angle, lift] = brows[i], up = (f.raise ?? 0) * s * flip;
+      const at = browAt(w, h, f, s, !!person);
+      adjust(part, at, angle, 0, person ? (lift + up) * 0.6 : Math.min(lift + up, browTop(h) - at[1]));
+    });
+    const lean = f.mouth === "skew" ? flip : 1;
+    adjust(this.faceParts.get(wanted[1])!, person ? humanMouthAt : [0, -0.2 * h], mouth.tilt, mouth.x, 0, mouth.w * lean, mouth.h);
+    this.eyes.scale.set(eyes[0], eyes[1], 1);
     const [lx, ly] = f.look ?? [0, 0];
     if (this.c.person) {
       // Turning them around the middle of the head keeps the eyes on the curve of the face.
@@ -313,24 +325,42 @@ function buildEyes(g: THREE.Group, w: number, size: number) {
     ball(1, paint("#ffffff", 1, 0, 1), [s * ex + ew * 0.32, eh * 0.4, 0.028], g, [ew * 0.3, eh * 0.26, 0.012], 12);
   }
 }
-function buildBrows(g: THREE.Group, w: number, h: number, f: Face) {
-  const [angle, lift] = f.brow!;
-  for (const s of [-1, 1]) {
-    const y = Math.min(0.06 * h + 0.125 * f.eye + 0.075 + lift, h / 2 - 0.13), a = angle * s, x = s * w * 0.2;
-    const c = Math.cos(a) * 0.1, q = Math.sin(a) * 0.1;
-    link(V(x - c, y - q, 0.01), V(x + c, y + q, 0.01), 0.022, INK, g, 8);
-  }
+// Turns, moves and stretches a part of the face around a point on it.
+function adjust(part: THREE.Object3D, [x, y]: [number, number], angle: number, dx: number, dy: number, sx = 1, sy = 1) {
+  const c = Math.cos(angle), q = Math.sin(angle);
+  part.scale.set(sx, sy, 1);
+  part.rotation.z = angle;
+  part.position.set(x + dx - (c * x * sx - q * y * sy), y + dy - (q * x * sx + c * y * sy), 0);
+}
+// Any higher and a brow would leave the face plate.
+const browTop = (h: number) => 0.34 * h - 0.035;
+function browAt(w: number, h: number, f: Face, s: number, person: boolean): [number, number] {
+  if (person) return humanBrowAt(f, s);
+  return [s * w * 0.2, Math.min(0.06 * h + 0.125 * f.eye + 0.075 + (f.brow?.[1] ?? 0), browTop(h))];
+}
+function buildBrows(g: THREE.Group, w: number, h: number, f: Face, s: -1 | 1) {
+  const a = f.brow![0] * s, [x, y] = browAt(w, h, f, s, false);
+  const c = Math.cos(a) * 0.1, q = Math.sin(a) * 0.1;
+  link(V(x - c, y - q, 0.01), V(x + c, y + q, 0.01), 0.022, INK, g, 8);
 }
 function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
   const y = -0.2 * h, ink = paint(INK, 0.5), tongue = "#d5635a";
   if (mouth === "flat") link(V(-0.09, y, 0), V(0.09, y, 0), 0.017, ink, g, 8);
   if (mouth === "small") link(V(-0.045, y, 0), V(0.045, y, 0), 0.02, ink, g, 8);
   if (mouth === "smile") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.04, y - 0.03 + 0.06 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
-  if (mouth === "wobble") tube([[-0.15, y, 0], [-0.08, y + 0.035, 0], [0, y - 0.02, 0], [0.08, y + 0.035, 0], [0.15, y - 0.01, 0]], 0.018, ink, g);
-  if (mouth === "o") ball(1, ink, [0, y, 0], g, [0.065, 0.085, 0.015]);
+  if (mouth === "frown") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.03, y + 0.01 - 0.035 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
+  if (mouth === "skew") tube([[-0.085, y - 0.034, 0], [-0.045, y - 0.002, 0], [0.02, y + 0.012, 0], [0.08, y + 0.002, 0]], 0.017, ink, g);
+  if (mouth === "wobble") tube([[-0.12, y - 0.005, 0], [-0.062, y + 0.022, 0], [0, y - 0.014, 0], [0.062, y + 0.022, 0], [0.12, y - 0.008, 0]], 0.018, ink, g);
+  if (mouth === "o") ball(1, ink, [0, y, 0], g, [0.05, 0.058, 0.015]);
   if (mouth === "open") {
     slab(roundRect(0.24, 0.15, 0.07), 0.01, ink, [0, y, -0.012], g, 0.004);
     ball(1, tongue, [0, y - 0.04, 0.004], g, [0.075, 0.03, 0.01]);
+  }
+  if (mouth === "grin") {
+    // Flat on top and round below.
+    const D = Array.from({ length: 13 }, (_, i) => [0.125 * Math.cos((i / 12) * Math.PI), 0.03 - 0.115 * Math.sin((i / 12) * Math.PI)] as [number, number]);
+    slab(polygon(D), 0.01, ink, [0, y, -0.012], g, 0.012);
+    ball(1, tongue, [0, y - 0.05, 0.004], g, [0.06, 0.024, 0.01]);
   }
   if (mouth === "shout") {
     slab(polygon([[-0.2, 0.09], [0.2, 0.09], [0.15, -0.12], [-0.15, -0.12]]), 0.01, ink, [0, y, -0.012], g, 0.02);

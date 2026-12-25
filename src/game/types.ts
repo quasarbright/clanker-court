@@ -1,6 +1,7 @@
 // Domain types for the trial game.
 
 import type { Looks } from "./looks";
+import type { Faces } from "./moods";
 
 export type Role = "prosecutor" | "defense";
 
@@ -95,6 +96,7 @@ export interface TranscriptEntry {
   speaker: string; // "Prosecutor", "Defense", witness name, "Judge", "Jury", "Court"
   text: string;
   at?: EntryContext; // set during an examination
+  faces?: Faces; // how people look while it's said and on hearing it, picked from the words alone
   outcome?: "sustained" | "overruled" | "guilty" | "notGuilty"; // on rulings and the verdict
 }
 

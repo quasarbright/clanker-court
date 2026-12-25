@@ -85,6 +85,7 @@ export function usePlayback(transcript: TranscriptEntry[], capacity: number, myS
 
   return {
     entry, page, text, count, done,
+    heard: !!entry && done && lastPage, // all of this line has been on screen
     caughtUp: !entry || (lastLine && lastPage), // nothing left to read after this
     waiting: !entry,
     lines: pos.line, // how many lines have been read, for the transcript

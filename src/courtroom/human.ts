@@ -258,17 +258,19 @@ export function humanEyes(g: Group, p: Person, size: number) {
     }
   }
 }
-export function humanBrows(g: Group, p: Person, f: Face) {
-  const s = skull(p), [angle, lift] = f.brow ?? [0, 0], c = paint(shade(p.hair, 0.85), 0.8);
-  for (const a of [-1, 1]) {
-    const y = Math.min(0.152, EYE_Y + 0.064 * f.eye + 0.047 + lift * 0.6), t = angle * a, x = a * 0.114 * p.face;
-    const pts = [-1, 0, 1].map((k) => {
-      const px = x + k * 0.053 * Math.cos(t), py = y + k * 0.053 * Math.sin(t) + (k ? 0 : 0.008);
-      return V(px, py, s.front(px, py));
-    });
-    link(pts[0], pts[1], 0.0145, c, g, 8);
-    link(pts[1], pts[2], 0.0145, c, g, 8);
-  }
+// Where the middles of the brow and the mouth are, to turn them around.
+export const humanBrowAt = (f: Face, side: number): [number, number] =>
+  [side * 0.114, Math.min(0.152, EYE_Y + 0.064 * f.eye + 0.047 + (f.brow?.[1] ?? 0) * 0.6)];
+export const humanMouthAt: [number, number] = [0, -0.2];
+export function humanBrows(g: Group, p: Person, f: Face, side: -1 | 1) {
+  const s = skull(p), c = paint(shade(p.hair, 0.85), 0.8), t = (f.brow?.[0] ?? 0) * side;
+  const [mx, y] = humanBrowAt(f, side), x = mx * p.face;
+  const pts = [-1, 0, 1].map((k) => {
+    const px = x + k * 0.053 * Math.cos(t), py = y + k * 0.053 * Math.sin(t) + (k ? 0 : 0.008);
+    return V(px, py, s.front(px, py));
+  });
+  link(pts[0], pts[1], 0.0145, c, g, 8);
+  link(pts[1], pts[2], 0.0145, c, g, 8);
 }
 export function humanMouth(g: Group, p: Person, mouth: Face["mouth"]) {
   const s = skull(p), y = -0.2, ink = paint(shade(p.lips, 0.42), 0.6), lips = paint(p.lips, 0.6);
@@ -289,11 +291,17 @@ export function humanMouth(g: Group, p: Person, mouth: Face["mouth"]) {
   if (mouth === "flat") line([[-0.06, 0.002], [0, -0.003], [0.06, 0.002]], 0.0095);
   if (mouth === "small") line([[-0.034, 0], [0, 0.002], [0.034, 0]], 0.011);
   if (mouth === "smile") line([[-0.085, 0.022], [-0.045, -0.006], [0, -0.016], [0.045, -0.006], [0.085, 0.022]], 0.0105);
+  if (mouth === "frown") line([[-0.065, -0.016], [-0.035, 0], [0, 0.006], [0.035, 0], [0.065, -0.016]], 0.0105);
+  if (mouth === "skew") line([[-0.053, -0.02], [-0.028, -0.001], [0.012, 0.007], [0.05, 0.001]], 0.0105);
   if (mouth === "wobble") line([[-0.08, -0.01], [-0.042, 0.014], [0, -0.01], [0.042, 0.014], [0.08, -0.012]], 0.0105);
-  if (mouth === "o") hole(0.045, 0.055, 0.055, -0.01, ink, 0.004);
+  if (mouth === "o") hole(0.036, 0.04, 0.04, -0.01, ink, 0.004);
   if (mouth === "open") {
     hole(0.082, 0.03, 0.052, 0, ink, 0.004, 2.4);
     hole(0.05, 0.014, 0.014, -0.034, "#d5635a", 0.008);
+  }
+  if (mouth === "grin") {
+    hole(0.085, 0.008, 0.062, 0.008, ink, 0.004, 2.4);
+    hole(0.045, 0.013, 0.013, -0.028, "#d5635a", 0.008);
   }
   if (mouth === "shout") {
     hole(0.105, 0.05, 0.085, 0.004, ink, 0.004, 2.8);

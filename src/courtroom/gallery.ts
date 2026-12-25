@@ -5,6 +5,8 @@
 //   ?shot=<name>      one moment, on the real stage (names below)
 //   ?lineup=0,1.57    the lawyers standing in a row, turned by these angles
 //   &who= &pose= &face= &gap= &y= &h=   for the lineup: who, doing what, and how it's framed
+//   ?faces            every face, on a few characters, each drawn twice
+//   ?faces=confused   only these
 //   &humans=prosecutor,defense   which lawyers are people
 //   &hat= &prop= &extra= &head= &color=   change the witness
 //   &box=<px>         how much of the bottom the text box covers
@@ -12,8 +14,8 @@ import { EXTRAS, HATS, HUGS, PROPS, WITNESS_COLORS, WITNESS_HEADS } from "../gam
 import type { Look } from "../game/looks";
 import type { Lawyer, Shot } from "./direct";
 import { Stage } from "./stage";
-import { FACES, lawyerCharacter } from "./characters";
-import type { FaceName, Pose } from "./characters";
+import { FACES, JUDGE, JURORS, lawyerCharacter, witnessCharacter } from "./characters";
+import type { Character, FaceName, Pose } from "./characters";
 import { Robot } from "./robot";
 
 const q = new URLSearchParams(location.search);
@@ -23,15 +25,19 @@ const look = { ...janitor, ...Object.fromEntries(q) } as Look;
 const none = { witnessId: "w", examiner: null, addressing: null, faces: {}, poses: {}, talking: null };
 const byProsecutor = { ...none, examiner: "prosecutor" as const }, byDefense = { ...none, examiner: "defense" as const };
 const shots: Record<string, Shot> = {
-  question: { ...byProsecutor, view: "exam", faces: { prosecutor: "talk", witness: "worried" } },
+  question: { ...byProsecutor, view: "exam", faces: { prosecutor: "talk", witness: "confused" } },
   defenseAsks: { ...byDefense, view: "exam", faces: { defense: "talk" } },
-  answer: { ...byProsecutor, view: "witness", faces: { witness: "worriedTalk" } },
-  answerStern: { ...byProsecutor, view: "witness", faces: { witness: "sternTalk" } },
+  answer: { ...byProsecutor, view: "witness", faces: { witness: "scaredTalk" } },
+  answerStern: { ...byProsecutor, view: "witness", faces: { witness: "annoyedTalk" } },
   answerDefense: { ...byDefense, view: "witness", faces: { witness: "talk" } },
   thinking: { ...byProsecutor, view: "witness", faces: { witness: "think" } },
-  objection: { ...byProsecutor, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
+  objection: { ...byProsecutor, view: "defense", faces: { defense: "shout" }, poses: { defense: "point" } },
   prosecutorObjects: { ...byDefense, view: "prosecutor", faces: { prosecutor: "shout" }, poses: { prosecutor: "point" } },
   ruling: { ...byProsecutor, view: "judge", faces: { judge: "talk" } },
+  judgeReacts: { ...byProsecutor, view: "judge", faces: { judge: "surprised" } },
+  lawyerReacts: { ...byProsecutor, view: "defense", faces: { defense: "confused" } },
+  juryReacts: { ...byProsecutor, view: "jury", jurorFaces: { 2: "surprised", 5: "surprised" } },
+  juryConfused: { ...byProsecutor, view: "jury", jurorFaces: { 1: "confused", 6: "confused" } },
   verdict: { ...none, witnessId: null, view: "jury", faces: { jury: "talk" }, foremanStands: true },
   deliberating: { ...none, witnessId: null, view: "jury", juryTalks: true },
   opening: { ...none, witnessId: null, view: "statement", addressing: "prosecutor", faces: { prosecutor: "talk" } },
@@ -43,6 +49,10 @@ const shots: Record<string, Shot> = {
   wide: { ...byProsecutor, view: "wide" },
   empty: { ...none, witnessId: null, view: "wide" },
 };
+
+// The same small differences every time, so two pictures can be compared.
+let seed = Number(q.get("seed") ?? 1);
+Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 const canvas = document.createElement("canvas");
 canvas.id = "stage";
@@ -71,6 +81,31 @@ if (q.has("parts")) {
   HATS.slice(1).forEach((hat) => (HUGS[hat] ?? WITNESS_HEADS).forEach((head, i) => add(`${hat}, ${head}`, { ...plain, hat, head, color: WITNESS_COLORS[i] })));
   EXTRAS.forEach((extra) => add(extra, { ...plain, extra }));
   PROPS.slice(1).forEach((prop) => add(prop, { ...plain, prop, head: "can", color: "#4fae9b" }, true));
+  canvas.remove();
+  document.body.append(grid);
+} else if (q.has("faces")) {
+  const only = q.get("faces")?.split(",").filter(Boolean) ?? [];
+  const cast: [Character, number][] = [
+    [witnessCharacter({ ...look, hat: "none" }), 2], [JURORS[0], 2], [JUDGE, 1], [lawyerCharacter("prosecutor", false), 1],
+    [lawyerCharacter("defense", false), 1], [lawyerCharacter("prosecutor", true), 1], [lawyerCharacter("defense", true), 1],
+  ];
+  const grid = document.createElement("div");
+  grid.id = "faces";
+  for (const name of Object.keys(FACES) as FaceName[]) {
+    if (only.length && !only.includes(name)) continue;
+    const f = document.createElement("figure"), out = document.createElement("canvas");
+    const list = cast.flatMap(([c, n]) => Array.from({ length: n }, () => {
+      const r = new Robot(c, { arms: false });
+      r.setFace(name);
+      return r;
+    }));
+    // Everyone faces the camera, which is close.
+    list.forEach((r, i) => { r.root.rotation.y = -Math.atan(((i - (list.length - 1) / 2) * 1.42) / 6.2); });
+    stage.lineup(out, list, 1.42, 1.95, 2.2, 1280, 216);
+    list.forEach((r) => r.dispose());
+    f.append(out, name);
+    grid.append(f);
+  }
   canvas.remove();
   document.body.append(grid);
 } else if (q.has("lineup")) {

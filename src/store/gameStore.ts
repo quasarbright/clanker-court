@@ -29,6 +29,9 @@ import { counselObjection, counselQuestion, counselStatement } from "../agents/c
 import { judgeRuling } from "../agents/judge";
 import { witnessAnswer } from "../agents/witness";
 import { juryVerdict } from "../agents/jury";
+import { pickFaces } from "../agents/faces";
+import { castFor, readFaces } from "../game/moods";
+import type { Faces } from "../game/moods";
 import { SETUP_STEPS } from "../game/setup";
 import { objectionLabel } from "../game/objections";
 import { errorForGuest } from "../llm/openrouter";
@@ -124,6 +127,12 @@ async function live<T>(work: Promise<T>): Promise<T> {
   throw new LeftGame();
 }
 
+// An answer waits this long for its face, then goes out with the everyday one.
+const FACE_WAIT_MS = 2500;
+// Faces are a nicety, so after a failed call they stay out of the way of the calls the trial needs.
+const FACE_PAUSE_MS = 60_000;
+let facesPausedUntil = 0;
+
 // Subscription cleanup for host broadcast.
 let broadcastUnsub: (() => void) | null = null;
 // Peer destroy handle for cleanup on reset.
@@ -142,6 +151,29 @@ export const useGame = create<GameStore>((set, get) => {
   });
 
   const recentEntries = (n = 6) => get().transcript.slice(-n);
+
+  // The expressions for a line. Never throws: without an answer everyone keeps their everyday face.
+  async function facesFor(line: TranscriptEntry): Promise<Faces | null> {
+    const s = get(), cast = castFor(line, s);
+    if (!cast || Date.now() < facesPausedUntil) return null;
+    try {
+      const before = s.transcript.filter((e) => e.id !== line.id && e.kind !== "system").slice(-3);
+      return readFaces(await live(pickFaces(line, before, cast)), cast, s);
+    } catch (e) {
+      if (!(e instanceof LeftGame)) facesPausedUntil = Date.now() + FACE_PAUSE_MS;
+      return null;
+    }
+  }
+
+  function addFaces(id: string, faces: Faces | null) {
+    if (faces) set({ transcript: get().transcript.map((e) => (e.id === id ? { ...e, faces } : e)) });
+  }
+
+  // Let the room react to the line just said. The trial goes on meanwhile.
+  function react() {
+    const line = get().transcript[get().transcript.length - 1];
+    void facesFor(line).then((f) => addFaces(line.id, f));
+  }
 
   function withError<T>(fn: () => Promise<T>): Promise<T | void> {
     return fn().catch((e) => {
@@ -208,7 +240,13 @@ export const useGame = create<GameStore>((set, get) => {
       set({ busy: true, busyLabel: `${exam.witnessName} is answering...` });
       const brief = s.briefs.find((b) => b.poiId === exam.witnessId)!;
       const answer = await live(witnessAnswer(brief, exam.pendingQuestion!, recentEntries()));
-      outcome = entry("answer", exam.witnessName, answer, { at: contextOf(exam) });
+      const line = outcome = entry("answer", exam.witnessName, answer, { at: contextOf(exam) });
+      const picking = facesFor(line);
+      const faces = await live(Promise.race([picking, new Promise<"late">((r) => setTimeout(r, FACE_WAIT_MS, "late"))]));
+      if (faces === "late") {
+        // Their own face stays as it was, but the room can still react.
+        void picking.then((f) => addFaces(line.id, f && { ...f, speaker: undefined }));
+      } else if (faces) outcome = { ...line, faces };
     }
 
     const transcript = [...get().transcript, outcome];
@@ -273,6 +311,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({ busy: true, busyLabel: `${speakerLabel(side)} is giving an opening...` });
       const text = await live(counselStatement(npcCtx(), "opening", s.transcript));
       set({ busy: false, busyLabel: "", ...appendStatement(get(), side, "opening", text) });
+      react();
       return false;
     }
     if (s.phase === "prosecutionClosing" || s.phase === "defenseClosing") {
@@ -280,6 +319,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({ busy: true, busyLabel: `${speakerLabel(side)} is giving a closing...` });
       const text = await live(counselStatement(npcCtx(), "closing", s.transcript));
       set({ busy: false, busyLabel: "", ...appendStatement(get(), side, "closing", text) });
+      react();
       return false;
     }
 
@@ -316,6 +356,7 @@ export const useGame = create<GameStore>((set, get) => {
               entry("question", speakerLabel(exam.examiner), res.question, { at: contextOf(exam) }),
             ],
           });
+          react();
         }
         return false;
       }
@@ -477,6 +518,7 @@ export const useGame = create<GameStore>((set, get) => {
         const side: Side = s.phase.startsWith("prosecution") ? "prosecution" : "defense";
         const kind = s.phase.includes("Closing") ? "closing" : "opening";
         set(appendStatement(s, side, kind, text.trim()));
+        react();
         await run();
       }) as Promise<void>,
 
@@ -515,6 +557,7 @@ export const useGame = create<GameStore>((set, get) => {
             entry("question", speakerLabel(exam.examiner), text.trim(), { at: contextOf(exam) }),
           ],
         });
+        react();
         await run();
       }) as Promise<void>,
 

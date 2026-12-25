@@ -1,4 +1,5 @@
 import type { Person } from "./human";
+import type { Mood } from "../game/moods";
 import type { Extra, Hat, Look, Prop, WitnessHead } from "../game/looks";
 
 // Who's in the room and what they're made of. To change how a robot looks, change it here.
@@ -82,25 +83,64 @@ export function witnessCharacter(l: Look): Character {
 
 // ---- Faces ----
 
-export type Mouth = "flat" | "open" | "wobble" | "smile" | "o" | "shout" | "small";
+export type Mouth = "flat" | "open" | "wobble" | "smile" | "frown" | "skew" | "o" | "shout" | "small" | "grin";
 export interface Face {
   brow: [angle: number, lift: number] | null;
+  raise?: number; // lifts one brow and lowers the other
   eye: number; // size
   mouth: Mouth;
+  closed?: Mouth; // the mouth between words, and once they've finished
   look?: [number, number]; // where the eyes point
 }
+// Small changes from the everyday face: real people in court don't pull faces.
+const MOODS = {
+  firm: { brow: [0.15, -0.01], eye: 0.98, mouth: "flat" },
+  annoyed: { brow: [0.27, -0.02], eye: 0.92, mouth: "flat" },
+  sad: { brow: [-0.3, 0.02], eye: 0.95, mouth: "frown" },
+  scared: { brow: [-0.34, 0.05], eye: 1.1, mouth: "wobble" },
+  surprised: { brow: [-0.06, 0.075], eye: 1.15, mouth: "o" },
+  pleased: { brow: [0, 0.03], eye: 1.05, mouth: "smile" },
+  confused: { brow: [-0.1, 0.01], raise: 0.04, eye: 1, mouth: "skew" },
+} satisfies Record<string, Face>;
+const talking = (f: Face): Face => ({ ...f, mouth: "open", closed: f.mouth });
+
 export const FACES = {
   neutral: { brow: null, eye: 1, mouth: "flat" },
-  talk: { brow: [0, 0.02], eye: 1, mouth: "open" },
-  stern: { brow: [0.28, -0.02], eye: 0.95, mouth: "flat" },
-  sternTalk: { brow: [0.28, -0.02], eye: 1, mouth: "open" },
-  worried: { brow: [-0.38, 0.04], eye: 1.08, mouth: "wobble" },
-  worriedTalk: { brow: [-0.38, 0.05], eye: 1.12, mouth: "open" },
-  shout: { brow: [0.42, -0.01], eye: 1.12, mouth: "shout" },
-  shock: { brow: [-0.2, 0.09], eye: 1.3, mouth: "o" },
-  pleased: { brow: [0, 0.03], eye: 1.05, mouth: "smile" },
+  talk: { brow: [0, 0.02], eye: 1, mouth: "open", closed: "small" },
   think: { brow: [-0.12, 0.05], eye: 1, mouth: "small", look: [0.045, 0.05] },
+  shout: { brow: [0.42, -0.01], eye: 1.12, mouth: "shout" },
+  ...MOODS,
+  firmTalk: talking(MOODS.firm),
+  annoyedTalk: talking(MOODS.annoyed),
+  sadTalk: talking(MOODS.sad),
+  scaredTalk: talking(MOODS.scared),
+  surprisedTalk: talking(MOODS.surprised),
+  pleasedTalk: { ...talking(MOODS.pleased), mouth: "grin" },
+  confusedTalk: talking(MOODS.confused),
 } satisfies Record<string, Face>;
 export type FaceName = keyof typeof FACES;
+
+export const listeningFace = (m: Mood): FaceName => (m === "calm" ? "neutral" : m === "thinking" ? "think" : m);
+export const talkingFace = (m: Mood): FaceName => (m === "calm" || m === "thinking" ? "talk" : `${m}Talk`);
+
+// No two faces come out quite the same: each time somebody changes expression, it's drawn a little
+// differently. These stay small enough that one expression never looks like another.
+export interface Tweak {
+  brows: [angle: number, lift: number][]; // left and right
+  eyes: [w: number, h: number];
+  mouth: { w: number; h: number; tilt: number; x: number };
+  flip: 1 | -1; // which brow goes up, and which way a crooked mouth leans
+}
+export function randomTweak(name: FaceName, random = Math.random): Tweak {
+  const by = (most: number) => (random() * 2 - 1) * most;
+  // The everyday faces only differ in size. A crooked one would look like a smirk.
+  const plain = name === "neutral" || name === "talk", k = plain ? 0 : 1;
+  return {
+    brows: [[by(0.07) * k, by(0.012) * k], [by(0.07) * k, by(0.012) * k]],
+    eyes: [1 + by(0.05), 1 + by(0.06)],
+    mouth: { w: 1 + by(0.12), h: 1 + by(0.12), tilt: by(0.05) * k, x: by(0.012) * k },
+    flip: random() < 0.5 ? 1 : -1,
+  };
+}
 
 export type Pose = "rest" | "hang" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
