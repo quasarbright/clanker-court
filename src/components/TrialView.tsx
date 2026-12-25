@@ -7,7 +7,7 @@ import type { PlayerPrompt } from "../game/engine";
 import { objectionsForStage } from "../game/objections";
 import type { ExamStage, TranscriptEntry } from "../game/types";
 import { MAX_QUESTIONS_PER_EXAM, sideForRole, speakerLabel } from "../game/types";
-import { shotForEntry, shotForPrompt, shotForWaiting, waitingFor } from "../courtroom/direct";
+import { humanLawyers, shotForEntry, shotForPrompt, shotForWaiting, waitingFor } from "../courtroom/direct";
 import { Courtroom } from "./Courtroom";
 import { TranscriptModal } from "./TranscriptModal";
 import { usePlayback } from "./usePlayback";
@@ -354,6 +354,7 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
         shot={shot}
         frame={frame}
         talking={!!entry && play.count > 0 && !play.done && !covered}
+        humans={humanLawyers(state)}
         looks={state.looks}
         defendantId={defendantId}
         onPortraits={onPortraits}

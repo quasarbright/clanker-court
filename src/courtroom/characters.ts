@@ -65,6 +65,10 @@ export const PAIRS: Record<string, { prosecutor: Character; defense: Character }
     defense: human(BLUE, { skin: "#dfa77c", hair: "#a8733a", style: "swept", lips: "#b0645a", face: 1.03, jaw: 1.14, shoulders: 1.08, waist: 1.02, rolledSleeves: true }),
   },
 };
+// A lawyer somebody is playing is a person, and one played by the AI is a robot.
+export const lawyerCharacter = (side: "prosecutor" | "defense", human: boolean): Character =>
+  human ? PAIRS.a[side] : side === "prosecutor" ? PROSECUTOR : DEFENSE;
+
 // Always the same plain robot, in every case: the defendant's look says nothing about them.
 export const DEFENDANT: Character = {
   head: "small", color: "#b7b9ad", outfit: "shirt", jacket: "#8b8f94", antenna: "short",

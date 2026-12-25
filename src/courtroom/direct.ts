@@ -91,6 +91,12 @@ function shotForLine(e: TranscriptEntry, page: number, defendantId: string): Sho
   }
 }
 
+// Which lawyers are played by people: yours, and the other one too in a two-player game.
+export function humanLawyers(s: Pick<TrialState, "playerRole" | "multiplayerRole">): Record<Lawyer, boolean> {
+  const two = s.multiplayerRole != null;
+  return { prosecutor: two || s.playerRole === "prosecutor", defense: two || s.playerRole === "defense" };
+}
+
 // Who everyone is waiting for.
 export type Waiting = Pick<TrialState, "phase" | "exam" | "playerRole">;
 export function waitingFor(s: Waiting): Seat | null {
