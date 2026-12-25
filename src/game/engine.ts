@@ -73,6 +73,7 @@ export function contextOf(exam: Examination, moment?: EntryContext["moment"]): E
     witnessId: exam.witnessId,
     witnessName: exam.witnessName,
     stage: exam.stage,
+    examiner: exam.examiner,
     question: exam.questionCount + 1,
     ...(moment && { moment }),
   };

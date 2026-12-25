@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { moodOf, shotForEntry, shotForPrompt, shotForWaiting } from "../src/courtroom/direct";
-import type { TranscriptEntry, TrialState } from "../src/game/types";
+import type { Side, TranscriptEntry, TrialState } from "../src/game/types";
 
-const at = (witnessId: string) => ({ witnessId, witnessName: "W", stage: "direct" as const, question: 1 });
+const at = (witnessId: string, examiner: Side = "prosecution") => ({ witnessId, witnessName: "W", stage: "direct" as const, examiner, question: 1 });
 const line = (kind: string, speaker: string, text = "Hello.", witnessId = "w") =>
   ({ id: "1", kind, speaker, text, at: at(witnessId) }) as unknown as TranscriptEntry;
 
@@ -24,7 +24,7 @@ test("the camera and faces never depend on the hidden truth", () => {
 });
 
 test("every kind of line has a shot, and the person speaking is in it", () => {
-  expect(shotForEntry(line("question", "Prosecutor"), 0, "d")).toMatchObject({ view: "wide", narrowView: "prosecutor", talking: "prosecutor" });
+  expect(shotForEntry(line("question", "Prosecutor"), 0, "d")).toMatchObject({ view: "exam", talking: "prosecutor" });
   expect(shotForEntry(line("objection", "Defense"), 0, "d")).toMatchObject({ view: "defense", faces: { defense: "shout" } });
   expect(shotForEntry(line("ruling", "Judge"), 0, "d")).toMatchObject({ view: "judge", gavel: true });
   expect(shotForEntry(line("answer", "W"), 0, "d")).toMatchObject({ view: "witness", talking: "witness" });
@@ -40,5 +40,27 @@ test("mood comes from the words", () => {
   // Words that only sound like a feeling would read as a clue.
   for (const plain of ["She didn't seem nervous at all.", "No, I wasn't scared.", "I was not afraid of him.", "He was terribly polite.", "Good morning!"]) {
     expect(moodOf(plain)).toBe("talk");
+  }
+});
+
+test("the lawyer asking is up at the stand for every line of the examination, on both sides", () => {
+  for (const [side, asks, objects] of [["prosecution", "Prosecutor", "Defense"], ["defense", "Defense", "Prosecutor"]] as const) {
+    const seat = asks === "Prosecutor" ? "prosecutor" : "defense";
+    for (const id of ["w", "d"]) for (const stage of ["direct", "cross"] as const) {
+      const said = (kind: string, speaker: string, moment?: string) =>
+        shotForEntry({ ...line(kind, speaker), at: { ...at(id, side), stage, moment } } as TranscriptEntry, 0, "d");
+      for (const s of [said("question", asks), said("objection", objects), said("ruling", "Judge"), said("answer", "W"), said("system", "Court", "called"), said("system", "Court", "cross")]) {
+        expect(s.examiner).toBe(seat);
+      }
+      expect(said("system", "Court", "excused").examiner).toBeNull();
+      const state = (pendingQuestion: string | null, playerRole: string, decision: object | null = null) => ({
+        phase: side === "prosecution" ? "prosecutionWitnesses" : "defenseWitnesses", playerRole, transcript: [],
+        exam: { witnessId: id, witnessName: "W", examiner: side, stage, questionCount: 0, pendingQuestion, decision },
+      }) as unknown as TrialState;
+      // Thinking of a question, writing one, and waiting for the answer.
+      expect(shotForWaiting(state(null, "prosecutor"), false)).toMatchObject({ view: "exam", examiner: seat });
+      expect(shotForPrompt(state(null, seat))).toMatchObject({ view: "exam", examiner: seat });
+      expect(shotForWaiting(state("Q?", seat, { reason: null }), false)).toMatchObject({ view: "witness", examiner: seat });
+    }
   }
 });
