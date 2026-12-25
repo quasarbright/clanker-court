@@ -58,6 +58,6 @@ All game state lives in a single Zustand store (`src/store/gameStore.ts`). `Tria
 Plain three.js, loaded as its own chunk while the player reads the case file (`load.ts`). It draws only when something changes.
 
 - `direct.ts` turns the line on screen into a `Shot` (view, faces, poses). It is pure and tested. **A defendant's face must never hint at the truth**, so on the stand they always get the plain talking face, and nothing here may read `TrueStory`.
-- `stage.ts` owns the renderer and cameras (`VIEWS`), and plays a `Shot`. Neighboring views travel, and the rest cut.
+- `stage.ts` owns the renderer and cameras (`VIEWS`), and plays a `Shot`. Neighboring views travel, and the rest cut. During an examination the lawyer asking (`Shot.examiner`, from the line's `at.examiner`) stands by the witness stand in every shot.
 - `room.ts` is the furniture, `robot.ts` the body and face, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
 - `src/game/looks.ts` picks each generated witness's head, color, hat and prop from the kit, by their role. To add a part, build it in `wear.ts`, list it in `looks.ts`, and check it on every head shape in the gallery.
