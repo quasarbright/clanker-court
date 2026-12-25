@@ -286,14 +286,14 @@ function markup() {
     <section class="box form">
       <p class="hint">${role === "prosecutor" ? "You open first, call your witnesses first, and bear the burden of proof." : "You open second and present your case after the prosecution rests."}</p>
       <label>Case idea (optional)</label>
-      <input type="text" placeholder="${phone ? "Leave blank for a surprise" : "Leave blank for a surprise, or describe what you want..."}">
+      <input type="text" placeholder="${phone || side ? "Leave blank for a surprise" : "Leave blank for a surprise, or describe what you want..."}">
       <div class="ideas">${SUGGESTIONS.map((s) => `<button class="small">${s}</button>`).join("")}</div>
       <div class="ctl"><button>Back</button><button class="primary">Generate Case</button></div>
     </section>`;
   if (screen === "wait") return `${hud}
     <section class="box form wait"><h2>Preparing Your Case</h2><ol>
-      <li class="done">Write the true story</li><li class="done">Build witness minds</li>
-      <li class="now"><i class="spinner"></i>Compile the police case file</li><li>Seat the court</li></ol></section>`;
+      <li class="done">Write the story</li><li class="done">Prepare the witnesses</li>
+      <li class="now"><i class="spinner"></i>Put together the case file</li><li>Seat the judge and jury</li></ol></section>`;
   if (screen === "verdict") return `${hud}
     <section class="paper sheet1 outcome"><header><span class="muted">${FILE.title}</span><h2>Not Guilty</h2><h3>You won the case.</h3></header>
     <p>You were the <b>defense</b>. The jury got it right: John Doe is innocent.</p>
