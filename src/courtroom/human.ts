@@ -220,7 +220,7 @@ function hair(p: Person, s: Solid, H: Group) {
       break;
     }
     case "curls": {
-      const line: Line = [[0, 0.17], [40, 0.15], [62, 0.06], [80, 0.05], [100, -0.02], [125, -0.15], [180, -0.24]];
+      const line: Line = [[0, 0.205], [40, 0.185], [62, 0.08], [80, 0.05], [100, -0.02], [125, -0.15], [180, -0.24]];
       shell(s, line, () => 0.07, c, H);
       // Loose curls all over, on a spiral so they're even without lining up.
       const n = 74;
