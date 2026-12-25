@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
+import { holdBack } from "./components/holdBack";
 import { OpponentLeft, Pretrial } from "./components/Pretrial";
 import { CaseFileModal } from "./components/CaseFileModal";
 import { TranscriptModal } from "./components/TranscriptModal";
@@ -15,6 +16,7 @@ export default function App() {
   const caseFile = useGame((s) => s.caseFile);
   const joinGame = useGame((s) => s.joinGame);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [askToQuit, setAskToQuit] = useState(false);
   const [caseFileOpen, setCaseFileOpen] = useState(false);
   // The case whose verdict the player has watched the jury read out.
   const [heardVerdictOf, setHeardVerdictOf] = useState<unknown>(null);
@@ -58,11 +60,27 @@ export default function App() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeCaseFile = useCallback(() => setCaseFileOpen(false), []);
   const closeTranscript = useCallback(() => setTranscriptOpen(false), []);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    setAskToQuit(false);
+  }, []);
+  // In a trial, the browser's back button asks before anything is lost.
+  useEffect(() => {
+    if (!inCourt) return;
+    holdBack();
+    const onBack = () => {
+      holdBack();
+      setCaseFileOpen(false);
+      setAskToQuit(true);
+      setSettingsOpen(true);
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [inCourt]);
 
   const modals = (
     <>
-      {settingsOpen && <SettingsModal dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
+      {settingsOpen && <SettingsModal key={String(askToQuit)} askToQuit={askToQuit} dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
       {transcriptOpen && <TranscriptModal entries={useGame.getState().transcript} onClose={closeTranscript} />}
       {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} portraits={portraits} onClose={closeCaseFile} />}
     </>

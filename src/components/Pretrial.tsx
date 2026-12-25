@@ -12,6 +12,7 @@ import { hasApiKey } from "../store/settings";
 import { SettingsModal } from "./ApiKeyGate";
 import { CaseHead, CasePaper } from "./CasePaper";
 import { Courthouse } from "./Courthouse";
+import { holdBack } from "./holdBack";
 import { useDialog } from "./useDialog";
 import { useScreen } from "./useLayout";
 
@@ -195,7 +196,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
   const open = (to: "solo" | "host") => {
     game.dismissError();
     setMenu(to);
-    history.pushState(null, ""); // so the browser's back button comes back to the menu
+    holdBack(); // back comes back to the menu
   };
   // Only ask first when there's something to lose.
   const connected = !!game.multiplayerSend;
@@ -209,7 +210,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
         setMenu("home");
       }
       else if (at !== "home") {
-        history.pushState(null, "");
+        holdBack();
         mainMenu();
       }
     };

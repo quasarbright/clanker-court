@@ -39,8 +39,8 @@ function fuzzyMatch(model: string, query: string): boolean {
   return true;
 }
 
-export function SettingsModal({ onClose, dismissable, onQuit }: { onClose: () => void; dismissable: boolean; onQuit?: () => void }) {
-  const [quitting, setQuitting] = useState(false);
+export function SettingsModal({ onClose, dismissable, onQuit, askToQuit = false }: { onClose: () => void; dismissable: boolean; onQuit?: () => void; askToQuit?: boolean }) {
+  const [quitting, setQuitting] = useState(askToQuit);
   const [key, setKey] = useState(getApiKey());
   const savedModel = getSavedModel();
   const [modelQuery, setModelQuery] = useState(savedModel ?? DEFAULT_MODEL);
