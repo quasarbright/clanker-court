@@ -275,8 +275,8 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   // Once a line has been read out, the camera may look at somebody reacting to it.
   // Not once they've moved on to writing or choosing something.
   const said = entry ? (play.heard ? entry : null) : prompt ? null : (heard[heard.length - 1] ?? null);
-  const reaction = said && shotForReaction(said);
-  const reacting = useReaction(reaction && said.id);
+  const writing = useDrafts((d) => !!d.text.question) && prompt?.kind === "question";
+  const reacting = useReaction(said && said.id, !!said && !!shotForReaction(said), !!prompt, writing);
   const shot = useMemo(() => {
     if (reacting && said) return shotForReaction(said)!;
     if (entry) return shotForEntry(entry, play.page, { heard: play.heard, playerAsksNext: myTurnToAsk });
