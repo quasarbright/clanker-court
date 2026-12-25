@@ -2,6 +2,7 @@
 // `npm run dev`, at /clanker-court/gallery.html, and isn't part of the built game.
 //   ?parts            every hat, prop, extra and head
 //   ?parts=beanie,mop only these
+//   &turn=1.2 &above=0.5   the same, turned and seen from above, to check that hats fit
 //   ?shot=<name>      one moment, on the real stage (names below)
 //   ?lineup=0,1.57    the lawyers standing in a row, turned by these angles
 //   &who= &pose= &face= &gap= &y= &h=   for the lineup: who, doing what, and how it's framed
@@ -27,6 +28,7 @@ const shots: Record<string, Shot> = {
   defenseAsks: { ...byDefense, view: "exam", faces: { defense: "talk" } },
   answer: { ...byProsecutor, view: "witness", faces: { witness: "worriedTalk" } },
   answerStern: { ...byProsecutor, view: "witness", faces: { witness: "sternTalk" } },
+  answerShock: { ...byProsecutor, view: "witness", faces: { witness: "shock" } },
   answerDefense: { ...byDefense, view: "witness", faces: { witness: "talk" } },
   thinking: { ...byProsecutor, view: "witness", faces: { witness: "think" } },
   objection: { ...byProsecutor, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
@@ -62,7 +64,7 @@ if (q.has("parts")) {
   const add = (name: string, l: Look, holding = false) => {
     if (only.length && !only.includes(name.split(",")[0])) return;
     const f = document.createElement("figure"), img = new Image();
-    img.src = stage.portrait(l, 330, holding);
+    img.src = stage.portrait(l, 330, holding, Number(q.get("turn") ?? -0.28), Number(q.get("above") ?? 0));
     f.append(img, name);
     grid.append(f);
   };

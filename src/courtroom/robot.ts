@@ -5,7 +5,7 @@ import { FACES, HEADS } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
 import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth } from "./human";
-import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
+import { GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addSkull, addWornProp, isGripped, isWorn } from "./wear";
 
 const DARK = "#22222a";
 const PLATE = "#f6f2ea";
@@ -214,9 +214,24 @@ export class Robot {
       for (const s of [-1, 1]) slab(polygon([[s * 0.02, 1], [s * 0.25, 1.05], [s * 0.16, 0.74]]), 0.02, "#a3a7ab", [0, 0, z], b, 0.008);
     }
     if (c.outfit === "panel") {
-      slab(roundRect(0.5, 0.4, 0.08), 0.02, PLATE, [0, 0.5, z - 0.01], b);
-      ["#d5635a", "#e3b34c", "#6fae62"].forEach((p, i) => ball(0.045, p, [-0.13 + i * 0.13, 0.58, z + 0.025], b, undefined, 12));
-      slab(roundRect(0.3, 0.05, 0.02), 0.01, GUNMETAL, [0, 0.42, z + 0.02], b, 0.003);
+      const kind = new URLSearchParams(location.search).get("chest") ?? "dial";
+      if (kind === "dial") {
+        const y = 0.52;
+        cyl(0.21, 0.21, 0.05, GUNMETAL, [0, y, z], b, 40).rotation.x = Math.PI / 2;
+        cyl(0.17, 0.17, 0.05, PLATE, [0, y, z + 0.008], b, 40).rotation.x = Math.PI / 2;
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI * (0.1 + 0.2 * i), c = Math.cos(a), q = Math.sin(a);
+          link(V(c * 0.115, y + q * 0.115, z + 0.034), V(c * 0.135, y + q * 0.135, z + 0.034), 0.009, INK, b, 6);
+        }
+        link(V(0, y - 0.03, z + 0.04), V(0.07, y + 0.075, z + 0.04), 0.013, "#d5635a", b, 8);
+        ball(0.028, GUNMETAL, [0, y - 0.03, z + 0.04], b, undefined, 12);
+      } else if (kind === "vents") {
+        for (let i = 0; i < 4; i++) slab(roundRect(0.4 - Math.abs(i - 1.5) * 0.05, 0.045, 0.022), 0.012, INK, [0, 0.38 + i * 0.09, z - 0.008], b, 0.004);
+      } else if (kind === "hatch") {
+        slab(roundRect(0.46, 0.5, 0.06), 0.02, skin, [0, 0.5, z - 0.005], b, 0.012);
+        for (const q of [0.34, 0.66]) cyl(0.028, 0.028, 0.1, GUNMETAL, [-0.235, q, z + 0.015], b, 12);
+        ball(0.04, GUNMETAL, [0.15, 0.5, z + 0.045], b, undefined, 14);
+      }
     }
     if (c.badge) {
       cyl(0.13, 0.13, 0.03, "#f7f4ec", [0.18, 0.72, z], b).rotation.x = Math.PI / 2;
@@ -231,13 +246,7 @@ export class Robot {
     if (this.c.person) return humanHead(this.c.person);
     const c = this.c, H = new THREE.Group(), skin = this.skin;
     const [w, h, d, r] = HEADS[c.head], zf = d / 2;
-    const seg = c.head === "juror" ? 3 : 5;
-    if (c.head === "can") cyl(w / 2, w / 2, h, skin, [0, 0, 0], H, 40);
-    else if (c.head === "bell") {
-      const pts = new THREE.SplineCurve(BELL.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(24);
-      mesh(new THREE.LatheGeometry(pts, 36), skin, [0, 0, 0], H).scale.z = d / 1.04;
-      cyl(0.42, 0.42, 0.02, skin, [0, -h / 2 + 0.01, 0], H).scale.z = d / 1.04;
-    } else mesh(new RoundedBoxGeometry(w, h, d, seg, r), skin, [0, 0, 0], H);
+    addSkull({ ...this.size, r, shape: c.head }, skin, H, c.head === "juror" ? 3 : 5);
     const can = c.head === "can", deep = r > 0.22 ? 0.2 : 0;
     const pw = w * (can || c.head === "bell" ? 0.72 : 0.8), ph = h * 0.7;
     slab(roundRect(pw, ph, Math.min(0.16, ph * 0.3)), can ? 0.12 : 0.05 + deep, PLATE, [0, -0.01 * h, zf - 0.02 - deep - (can ? 0.07 : 0)], H, 0.02);
@@ -315,8 +324,10 @@ function buildEyes(g: THREE.Group, w: number, size: number) {
 }
 function buildBrows(g: THREE.Group, w: number, h: number, f: Face) {
   const [angle, lift] = f.brow!;
+  // Raised brows stop at the top of the face, so they never run into a hat.
+  const eyeTop = 0.06 * h + 0.125 * f.eye, highest = Math.max(0.31 * h, eyeTop + 0.035);
   for (const s of [-1, 1]) {
-    const y = Math.min(0.06 * h + 0.125 * f.eye + 0.075 + lift, h / 2 - 0.13), a = angle * s, x = s * w * 0.2;
+    const y = Math.min(eyeTop + 0.075 + lift, highest), a = angle * s, x = s * w * 0.2;
     const c = Math.cos(a) * 0.1, q = Math.sin(a) * 0.1;
     link(V(x - c, y - q, 0.01), V(x + c, y + q, 0.01), 0.022, INK, g, 8);
   }
