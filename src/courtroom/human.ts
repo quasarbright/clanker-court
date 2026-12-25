@@ -223,12 +223,12 @@ function hair(p: Person, s: Solid, H: Group) {
       const line: Line = [[0, 0.205], [40, 0.185], [62, 0.08], [80, 0.05], [100, -0.02], [125, -0.15], [180, -0.24]];
       shell(s, line, () => 0.07, c, H);
       // Loose curls all over, on a spiral so they're even without lining up.
-      const n = 74;
+      const n = 82;
       for (let i = 0; i < n; i++) {
-        const y = 0.4 - (i / n) * 0.62, a = i * 2.39996, deg = Math.abs(((a * 180) / Math.PI + 180) % 360 - 180);
+        const y = 0.43 - (i / n) * 0.65, a = i * 2.39996, deg = Math.abs(((a * 180) / Math.PI + 180) % 360 - 180);
         const k = line.findIndex((q) => q[0] >= deg), low = k < 1 ? line[0][1] : line[k][1];
         if (y < low + 0.06) continue;
-        const [x, , z] = s.point(a, Math.min(y, 0.33), 0.055), r = 0.088 + 0.022 * Math.sin(i * 5.1);
+        const [x, , z] = s.point(a, Math.min(y, 0.366), 0.055), r = 0.088 + 0.022 * Math.sin(i * 5.1);
         const o = ball(r, i % 3 ? c : dark, [x, y + 0.04, z], H, [1, 0.86, 1], 14);
         o.rotation.set(i, i * 2, 0);
       }
@@ -261,10 +261,10 @@ export function humanEyes(g: Group, p: Person, size: number) {
 export function humanBrows(g: Group, p: Person, f: Face) {
   const s = skull(p), [angle, lift] = f.brow ?? [0, 0], c = paint(shade(p.hair, 0.85), 0.8);
   for (const a of [-1, 1]) {
-    const y = Math.min(0.152, EYE_Y + 0.064 * f.eye + 0.047 + lift * 0.6), t = angle * a, x = a * 0.12 * p.face;
+    const y = Math.min(0.152, EYE_Y + 0.064 * f.eye + 0.047 + lift * 0.6), t = angle * a, x = a * 0.114 * p.face;
     const pts = [-1, 0, 1].map((k) => {
-      const px = x + k * 0.058 * Math.cos(t), py = y + k * 0.058 * Math.sin(t) + (k ? 0 : 0.008);
-      return V(px, py, s.front(px, py) + 0.006);
+      const px = x + k * 0.053 * Math.cos(t), py = y + k * 0.053 * Math.sin(t) + (k ? 0 : 0.008);
+      return V(px, py, s.front(px, py));
     });
     link(pts[0], pts[1], 0.0145, c, g, 8);
     link(pts[1], pts[2], 0.0145, c, g, 8);
@@ -388,7 +388,7 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   arm.position.copy(S).negate();
   g.add(arm);
   if (p.rolledSleeves) {
-    limb(S, E, W, [0.06, 0.082, 0.057], skin, arm);
+    limb(S, E, W, [0.06, 0.079, 0.042], skin, arm);
     limb(S, E, W, [0.126, 0.106, 0.098], cloth, arm, 0.13, 0.66);
     // Turned back once, with the shirt showing under the fold.
     ring(E, W, 0.3, [[-0.055, 0.1, 0.1, 0], [-0.045, 0.111, 0.111, 0], [0.045, 0.109, 0.109, 0], [0.055, 0.098, 0.098, 0]], c.lapel!, arm);
@@ -397,8 +397,9 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
     const end = E.clone().lerp(W, 0.94);
     limb(S, E, end, [0.126, 0.106, 0.088], cloth, arm);
     ring(E, W, 0.965, [[-0.03, 0.074, 0.074, 0], [0.03, 0.074, 0.074, 0]], SHIRT, arm);
-    link(E.clone().lerp(W, 0.9), W, 0.055, skin, arm);
   }
+  // The wrist bends from the forearm into the palm, with no edge between them.
+  limb(E.clone().lerp(W, 0.74), W, W.clone().addScaledVector(side(a.fingers).normalize(), 0.065), [0.0535, 0.05, 0.027], skin, arm, 0.055);
   // With the arms down, the outer hand is closed around the folder or the briefcase.
   const grips = pose === "hang" && s === (c.prop === "folder" ? -1 : 1);
   hand(W, side(a.fingers), side(a.palm), s, grips ? "fist" : a.hand, skin, arm);
@@ -431,7 +432,7 @@ function hand(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3,
   h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   h.position.copy(wrist);
   parent.add(h);
-  new Solid([[-0.05, 0.05, 0.05, 0], [0, 0.054, 0.047, 0], [0.06, 0.069, 0.039, 0], [0.13, 0.077, 0.034, 0], [0.165, 0.07, 0.027, 0], [0.175, 0.05, 0.015, 0]]).build(skin, h, 14, 24);
+  new Solid([[-0.02, 0.046, 0.04, 0], [0.005, 0.055, 0.045, 0], [0.06, 0.069, 0.039, 0], [0.13, 0.077, 0.034, 0], [0.165, 0.07, 0.027, 0], [0.175, 0.05, 0.015, 0]]).build(skin, h, 14, 24);
   const curl = { open: 0.16, flat: 0.04, relaxed: 0.24, fist: 1.5, point: 1.55 }[shape];
   const thumb = -s; // the side the thumb is on
   for (let i = 0; i < 4; i++) {
