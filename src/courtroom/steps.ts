@@ -75,7 +75,7 @@ const NO_HANDS = ["none", "stethoscope", "lanyard"]; // worn, not held
 export class Steps {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+  private camera = new THREE.PerspectiveCamera(40, 1, 1, 160);
   private lawyers: Record<Role, Lawyer>;
   private witnesses: Robot[] = [];
   private lined = ""; // who the witnesses on the steps were built for
@@ -242,7 +242,7 @@ export class Steps {
     const [person, robot] = [true, false].map((human) => {
       const r = this.put(lawyerCharacter(side, human), left ? 1.06 : 1.04, "hang");
       r.root.rotation.y = left ? 0.2 : -0.2;
-      carry(r, side);
+      if (!(left && human)) carry(r, side); // a person hugs the folder instead, which is part of the pose
       root.add(r.root);
       return r;
     });
