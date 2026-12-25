@@ -94,7 +94,7 @@ export class Stage {
   private frames: number[] = [];
   private gone = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, lawyers: Record<Lawyer, Character> = { prosecutor: PROSECUTOR, defense: DEFENSE }) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     const r = this.renderer;
     r.shadowMap.enabled = true;
@@ -116,8 +116,8 @@ export class Stage {
 
     this.people = {
       judge: this.seat(JUDGE, PLACES.judge, { legs: false }),
-      prosecutor: this.seat(PROSECUTOR, PLACES.prosecutor),
-      defense: this.seat(DEFENSE, PLACES.defense, { pointsLeft: true }),
+      prosecutor: this.seat(lawyers.prosecutor, PLACES.prosecutor),
+      defense: this.seat(lawyers.defense, PLACES.defense, { pointsLeft: true }),
       defendant: this.seat(DEFENDANT, PLACES.defendant, { seated: true }),
     };
     this.people.judge.setPose("gavel");
@@ -285,6 +285,21 @@ export class Stage {
     r.dispose();
     if (this.aim) this.render();
     return out.toDataURL();
+  }
+
+  // Characters standing in a row, for the gallery.
+  lineup(out: HTMLCanvasElement, list: Robot[], gap: number, y: number, tall: number, w: number, h: number) {
+    const { scene } = this.portraits, camera = new THREE.PerspectiveCamera(18, w / h, 0.1, 60);
+    list.forEach((r, i) => { r.root.position.x = (i - (list.length - 1) / 2) * gap; scene.add(r.root); });
+    const far = tall / 2 / Math.tan((9 * Math.PI) / 180);
+    camera.position.set(0, y + far * 0.06, far);
+    camera.lookAt(0, y, 0);
+    this.renderer.setPixelRatio(2);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(scene, camera);
+    out.width = w * 2;
+    out.height = h * 2;
+    out.getContext("2d")!.drawImage(this.renderer.domElement, 0, 0);
   }
 
   // What drawing one frame costs, for the test pages.

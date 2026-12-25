@@ -1,3 +1,4 @@
+import type { Person } from "./human";
 import type { Extra, Hat, Look, Prop, WitnessHead } from "../game/looks";
 
 // Who's in the room and what they're made of. To change how a robot looks, change it here.
@@ -19,6 +20,7 @@ export interface Character {
   prop?: Prop | "gavel" | "folder";
   extra?: Extra | "goldGlasses";
   badge?: boolean;
+  person?: Person; // a human instead of a robot, for a lawyer somebody is playing
 }
 
 // width, height, depth, corner radius
@@ -45,6 +47,23 @@ export const PROSECUTOR: Character = {
 export const DEFENSE: Character = {
   head: "round", color: "#e3b34c", outfit: "suit", jacket: "#2c62b0", lapel: "#1f4886", tie: "#d9793a", looseTie: true,
   antenna: "bent", antennaColor: "#d9793a",
+};
+const RED = { outfit: "suit", jacket: "#a5323a", lapel: "#7f2129", tie: "#2b2b33", prop: "folder" } as const;
+const BLUE = { outfit: "suit", jacket: "#2c62b0", lapel: "#1f4886", tie: "#d9793a", looseTie: true } as const;
+const human = (suit: typeof RED | typeof BLUE, person: Person): Character => ({ ...suit, head: "tall", color: person.skin, antenna: "none", person });
+export const PAIRS: Record<string, { prosecutor: Character; defense: Character }> = {
+  a: {
+    prosecutor: human(RED, { skin: "#e8b48e", hair: "#33211c", style: "bun", lashes: true, lips: "#b5574f", face: 0.93, jaw: 0.9, shoulders: 0.96, waist: 0.88 }),
+    defense: human(BLUE, { skin: "#8a5636", hair: "#2a1c18", style: "curls", lips: "#8f4a3c", face: 1.04, jaw: 1.1, shoulders: 1.08, waist: 1.05, rolledSleeves: true }),
+  },
+  b: {
+    prosecutor: human(RED, { skin: "#6f4630", hair: "#1e1715", style: "crop", lips: "#8a4a40", face: 1.02, jaw: 1.2, shoulders: 1.14, waist: 1.06, beard: true }),
+    defense: human(BLUE, { skin: "#f0c3a0", hair: "#b0532a", style: "ponytail", lashes: true, lips: "#c0605a", face: 0.97, jaw: 0.92, shoulders: 0.95, waist: 0.9 }),
+  },
+  c: {
+    prosecutor: human(RED, { skin: "#f0cba4", hair: "#1f1b22", style: "bob", lashes: true, lips: "#b5483f", face: 0.96, jaw: 0.95, shoulders: 0.95, waist: 0.88 }),
+    defense: human(BLUE, { skin: "#dfa77c", hair: "#a8733a", style: "swept", lips: "#b0645a", face: 1.03, jaw: 1.14, shoulders: 1.08, waist: 1.02, rolledSleeves: true }),
+  },
 };
 // Always the same plain robot, in every case: the defendant's look says nothing about them.
 export const DEFENDANT: Character = {
