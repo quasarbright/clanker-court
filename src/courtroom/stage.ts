@@ -19,21 +19,20 @@ interface Camera {
   // controls don't cover. The lens is chosen to fit it, so a view works at any window shape.
   fit: [w: number, h: number];
 }
-// Views that sit close enough together for the camera to travel between them. Anything else is a cut:
-// halfway between two lawyers there's only an empty room to look at.
-const NEIGHBORS = ["judge/witness", "witness/judge", "exam/witness", "witness/exam"];
+// The camera only travels to or from the wide view. Between close-ups it cuts: on the way it would
+// drag somebody's face across the edge, or show an empty room.
 const atStand = (v: View) => v === "exam" || v === "witness";
-const canTravel = (a: View, b: View) => a === b || a === "wide" || b === "wide" || NEIGHBORS.includes(`${a}/${b}`);
+const canTravel = (a: View, b: View) => a === b || a === "wide" || b === "wide";
 
 const NARROW: Partial<Record<View, "bench" | "examClose" | "witnessClose">> = { wide: "bench", exam: "examClose", witness: "witnessClose" };
 const VIEWS: Record<View | "bench" | "examClose" | "witnessClose", Camera> = {
   wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [14.6, 6.3] },
   bench: { from: [0.4, 4.3, 8.4], at: [0.95, 2.3, -2.6], fit: [6.6, 3.5] }, // the wide view on a narrow screen
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
-  witness: { from: [3.2, 2.9, 3.4], at: [3.1, 2.28, -2.0], fit: [3.2, 2.25] },
+  witness: { from: [3.5, 2.9, 3.7], at: [3.2, 2.28, -2.0], fit: [3.2, 2.2] },
   witnessClose: { from: [2.4, 2.85, 1.8], at: [3.58, 2.33, -2.0], fit: [2.4, 2.35] }, // the witness alone, on a narrow screen
   exam: { from: [1.7, 2.9, 3.6], at: [2.05, 2.25, -1.7], fit: [4.6, 3.1] },
-  examClose: { from: [2.2, 2.9, 3.4], at: [2.55, 2.06, -1.75], fit: [3.5, 2.8] }, // the same without the judge, on a narrow screen
+  examClose: { from: [1.5, 2.9, 3.4], at: [2.55, 2.06, -1.75], fit: [3.5, 2.8] }, // the same without the judge, on a narrow screen
   prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
   defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
   jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.72, -2.2], fit: [4.7, 3.0] },
@@ -51,7 +50,7 @@ const PLACES = {
   prosecutor: { at: [-4.25, 0, 2.9], yaw: 0.75, closeYaw: 1.0, scale: 1.06 },
   defense: { at: [4.1, 0, 1.25], yaw: -0.7, closeYaw: -1.0, scale: 1.04 },
   defendant: { at: [5.2, -0.3, 2.2], yaw: -0.75, closeYaw: -1.15, scale: 0.95 },
-  asking: { at: [1.68, 0, -1.2], yaw: 0.75, scale: 0.98 }, // by the witness stand
+  asking: { at: [1.68, 0, -1.2], yaw: 0.75, scale: 0.92 }, // by the witness stand
   floor: { at: [-3.9, 0, 0.6], yaw: 2.95, scale: 1.05 }, // in front of the jury
 } satisfies Record<string, Place>;
 
@@ -76,6 +75,7 @@ export class Stage {
   private defendantId = "";
   private shot: Shot | null = null;
   private narrow = false;
+  private tight = false; // the same for the views of the witness stand, which need more room
   private size = { w: 1, h: 1 };
   private frame: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private aim: Aim | null = null; // where the camera is now
@@ -161,11 +161,14 @@ export class Stage {
     if (f.x === frame.x && f.y === frame.y && f.w === frame.w && f.h === frame.h) return;
     const first = !this.aim;
     this.frame = frame;
+    this.tight = frame.w < 560 || frame.w < frame.h * 1.7;
     this.narrow = frame.w < 560 || frame.w < frame.h * 1.35;
     // The text box changes height with the line, just after a cut. That belongs to the cut, so the
     // camera doesn't drift under the first words.
     const cutting = !this.tween && performance.now() - this.cutAt < 300;
-    if (this.shot) this.moveTo(this.shot, first || cutting);
+    if (!this.shot) return;
+    if (!this.entering) this.hideStragglers(); // there may be room for more people now, or for fewer
+    this.moveTo(this.shot, first || cutting);
   }
 
   show(shot: Shot) {
@@ -178,8 +181,7 @@ export class Stage {
     for (const w of this.witnesses.values()) w.root.visible = w === onStand;
     const shouting = Object.values(shot.faces).includes("shout");
     const cut = !before || reducedMotion() || shouting || before.addressing !== shot.addressing
-      || before.witnessId !== shot.witnessId || before.examiner !== shot.examiner || !canTravel(viewBefore!, this.view)
-      || (this.narrow && viewBefore !== this.view && atStand(viewBefore!) && atStand(this.view)); // the lawyer would be dragged across the edge
+      || before.witnessId !== shot.witnessId || before.examiner !== shot.examiner || !canTravel(viewBefore!, this.view);
     // While the camera travels, whoever just spoke keeps their face and their pose.
     const arrive = () => {
       this.setFaces(shot);
@@ -188,15 +190,11 @@ export class Stage {
       if (!this.talking) this.speaker()?.setTalking(false); // no moving mouths before the words start
     };
     if (cut) this.cutAt = performance.now();
-    for (const p of Object.values(this.people)) p.root.visible = true;
-    this.briefcase.visible = !atStand(this.view);
-    for (const j of this.jurors) j.root.visible = true;
     if (cut) arrive();
     else {
-      // Moving between the lawyer and the witness, both are in the picture, so only one looks to be talking.
-      const together = atStand(viewBefore!) && atStand(this.view);
-      if (together) this.clearDefenseTable(shot);
-      this.setFaces(together ? shot : { ...shot, faces: { ...before.faces, ...shot.faces } });
+      if (viewBefore === this.view) this.hideStragglers();
+      else this.showEveryone();
+      this.setFaces({ ...shot, faces: { ...before.faces, ...shot.faces } });
       this.setPoses({ ...shot, poses: { ...before.poses, ...shot.poses } });
     }
     this.entering = cut ? null : arrive;
@@ -213,23 +211,28 @@ export class Stage {
     }
   }
 
-  // Close up, the people next to the subject would only be a sleeve or a shoulder at the edge.
-  private hideStragglers() {
-    const { prosecutor, defense } = this.people, shot = this.shot!;
-    if (shot.addressing) (shot.addressing === "defense" ? prosecutor : defense).root.visible = false;
-    if (atStand(this.view)) this.clearDefenseTable(shot);
-    // On a narrow screen there's only room for a slice of the lawyer beside a witness's face.
-    if (((this.view === "witness" && this.narrow) || this.view === "judge") && shot.examiner) this.people[shot.examiner].root.visible = false;
-    // Nor for the judge behind the two of them. Close up on an answer, the witness is the one to watch.
-    if (this.view === "witness" || (this.view === "exam" && this.narrow)) this.people.judge.root.visible = false;
-    if (this.view === "judge") for (const j of this.jurors) j.root.visible = false;
-    this.renderer.shadowMap.needsUpdate = true;
+  private showEveryone() {
+    for (const r of [...Object.values(this.people), ...this.jurors]) r.root.visible = true;
+    this.briefcase.visible = true;
   }
 
-  // At the witness stand, the camera looks right past the defense's table.
-  private clearDefenseTable(shot: Shot) {
-    if (shot.examiner !== "defense") this.people.defense.root.visible = false;
-    if (shot.witnessId !== this.defendantId) this.people.defendant.root.visible = false;
+  // Close up, the people next to the subject would only be a sleeve or a shoulder at the edge.
+  private hideStragglers() {
+    const { judge, prosecutor, defense, defendant } = this.people, shot = this.shot!;
+    this.showEveryone();
+    if (shot.addressing) (shot.addressing === "defense" ? prosecutor : defense).root.visible = false;
+    if (atStand(this.view)) {
+      // The camera looks right past the defense's table.
+      if (shot.examiner !== "defense") defense.root.visible = false;
+      if (shot.witnessId !== this.defendantId) defendant.root.visible = false;
+      this.briefcase.visible = false;
+    }
+    // On a narrow screen there's only room for a slice of the lawyer beside a witness's face.
+    if (((this.view === "witness" && this.tight) || this.view === "judge") && shot.examiner) this.people[shot.examiner].root.visible = false;
+    // Nor for the judge behind the two of them. Close up on an answer, the witness is the one to watch.
+    if (this.view === "witness" || (this.view === "exam" && this.tight)) judge.root.visible = false;
+    if (this.view === "judge") for (const j of this.jurors) j.root.visible = false;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   // The foreman gets up to read the verdict.
@@ -447,7 +450,7 @@ export class Stage {
     // People talking to the jury face away from the windows, so they get a light of their own.
     this.fill.intensity = shot.addressing ? 2.6 : 0.9;
     this.side.intensity = shot.examiner ? 1.5 : 0.75; // the lawyer at the stand faces away from them too
-    const v = VIEWS[(this.narrow && NARROW[this.view]) || this.view];
+    const v = VIEWS[((atStand(this.view) ? this.tight : this.narrow) && NARROW[this.view]) || this.view];
     const to: Aim = {
       from: new THREE.Vector3(...v.from), at: new THREE.Vector3(...v.at), fit: [...v.fit], frame: this.frame,
     };
