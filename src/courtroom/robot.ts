@@ -106,6 +106,10 @@ export class Robot {
     const arm = this.poseName === "point" && this.opts.pointsLeft ? p.left : p.right;
     arm.rotation.x = t * (this.poseName === "gavel" ? 0.75 : 0.9);
   }
+  // Keep shadows off the face, such as a hat's: a dark face would make one witness look guilty.
+  lightHead() {
+    this.head.traverse((o) => { o.receiveShadow = false; });
+  }
   dispose() {
     dispose(this.root);
     this.root.removeFromParent();

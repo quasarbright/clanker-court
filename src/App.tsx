@@ -1,8 +1,7 @@
 import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
-import { SetupScreen } from "./components/SetupScreen";
-import { CaseFileScreen } from "./components/CaseFileScreen";
+import { Pretrial } from "./components/Pretrial";
 import { CaseFileModal } from "./components/CaseFileModal";
 import { TranscriptModal } from "./components/TranscriptModal";
 import { TrialView } from "./components/TrialView";
@@ -21,6 +20,7 @@ export default function App() {
   const [heardVerdictOf, setHeardVerdictOf] = useState<unknown>(null);
   const verdict = useGame((s) => s.verdict);
   const reset = useGame((s) => s.reset);
+  const [portraits, setPortraits] = useState<Record<string, string>>({}); // of the witnesses, for the case file
   const [transcriptOpen, setTranscriptOpen] = useState(false);
 
   useEffect(() => {
@@ -63,9 +63,18 @@ export default function App() {
     <>
       {settingsOpen && <SettingsModal dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
       {transcriptOpen && <TranscriptModal entries={useGame.getState().transcript} onClose={closeTranscript} />}
-      {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} onClose={closeCaseFile} />}
+      {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} portraits={portraits} onClose={closeCaseFile} />}
     </>
   );
+
+  if (!inTrial) {
+    return (
+      <ApiKeyGate>
+        <Pretrial portraits={portraits} onPortraits={setPortraits} onOpenSettings={openSettings} />
+        {modals}
+      </ApiKeyGate>
+    );
+  }
 
   if (inCourt) {
     return (
@@ -85,8 +94,8 @@ export default function App() {
     <ApiKeyGate>
       <header className="site-header">
         <span className="site-title">Clanker Court</span>
-        {inTrial && <button onClick={() => setTranscriptOpen(true)}>Transcript</button>}
-        {inTrial && caseFile && <button onClick={openCaseFile}>Case File</button>}
+        <button onClick={() => setTranscriptOpen(true)}>Transcript</button>
+        {caseFile && <button onClick={openCaseFile}>Case File</button>}
         <button onClick={openSettings}>Settings</button>
       </header>
 
@@ -97,7 +106,7 @@ export default function App() {
         </div>
       )}
 
-      {phase === "setup" ? <SetupScreen /> : phase === "caseFile" ? <CaseFileScreen /> : <VerdictScreen />}
+      <VerdictScreen />
 
       <footer style={{ textAlign: "center", padding: "40px 0 16px", fontSize: "0.85rem", color: "var(--muted)" }}>
         Made by <a href="https://quasarbright.github.io" target="_blank" rel="noreferrer">Mike Delmonaco</a>

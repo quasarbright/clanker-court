@@ -1,13 +1,12 @@
 import * as THREE from "three";
-import { V, bake, ball, box, cyl, link, mesh, paint, polygon, slab, twoSided } from "../courtroom/bake";
-import type { Vec } from "../courtroom/bake";
-import { doors } from "../courtroom/room";
-import { GOLD } from "../courtroom/wear";
+import { V, bake, ball, box, cyl, link, mesh, paint, polygon, slab, twoSided } from "./bake";
+import type { Vec } from "./bake";
+import { doors } from "./room";
+import { GOLD } from "./wear";
 
-// The two places the pre-trial mocks add next to the courtroom: a law office and the courthouse steps.
+// The outside of the courthouse: the steps, the building, and the garden around it.
 
-const W1 = "#9b6c48", W2 = "#7c5237", W3 = "#bd8f66", CREAM = "#efe7d6";
-const STONE = "#e6dcc8", STONE2 = "#d3c6ad", STONE3 = "#f1e9d9";
+const WOOD = "#7c5237", STONE = "#e6dcc8", STONE2 = "#d3c6ad", STONE3 = "#f1e9d9";
 
 function group(parent: THREE.Object3D, at: Vec, yaw = 0) {
   const g = new THREE.Group();
@@ -17,7 +16,7 @@ function group(parent: THREE.Object3D, at: Vec, yaw = 0) {
   return g;
 }
 
-export function scales(parent: THREE.Object3D, at: Vec, size = 1) {
+function scales(parent: THREE.Object3D, at: Vec, size = 1) {
   const c = group(parent, at);
   c.scale.setScalar(size);
   cyl(0.2, 0.24, 0.06, GOLD, [0, 0.03, 0], c);
@@ -32,7 +31,7 @@ export function scales(parent: THREE.Object3D, at: Vec, size = 1) {
 }
 
 // Words cut into something flat, drawn at a size that stays crisp close up.
-export function lettering(text: string, w: number, h: number, color: string, at: Vec, light?: string) {
+function lettering(text: string, w: number, h: number, color: string, at: Vec, light?: string) {
   const c = document.createElement("canvas");
   c.width = 4096;
   c.height = Math.round((4096 * h) / w);
@@ -93,7 +92,7 @@ export function courthouse(): THREE.Group {
   const entry = group(R, [0, TOP, z + 0.05]);
   entry.scale.setScalar(1.12);
   doors(entry, [0, 0, 0], 0);
-  box(0.06, 3.95, 0.12, W2, [0, 1.98, 0.13], entry, 0.005, 1);
+  box(0.06, 3.95, 0.12, WOOD, [0, 1.98, 0.13], entry, 0.005, 1);
   for (const s of [-1, 1]) {
     for (const x of [3.4, 6.0]) {
       box(1.5, 3.5, 0.2, STONE3, [s * x, TOP + 2.7, z + 0.05], R, 0.03);
@@ -131,7 +130,7 @@ export function courthouse(): THREE.Group {
   for (const s of [-1, 1]) {
     box(6, 1.1, 1.2, "#6c9152", [s * 12.6, 0.5, 2.6], R, 0.3, 4);
     for (const [x, zz, k] of [[11.5, -2, 1.1], [15.5, 0.5, 1.3], [19.5, -4, 1.6]]) {
-      cyl(0.2 * k, 0.28 * k, 2.6 * k, W2, [s * x, 1.3 * k, zz], R);
+      cyl(0.2 * k, 0.28 * k, 2.6 * k, WOOD, [s * x, 1.3 * k, zz], R);
       ball(1.6 * k, "#7ba35c", [s * x, 3.6 * k, zz], R, [1, 0.92, 1]);
       ball(1.1 * k, "#86ae66", [s * x - 0.9 * k, 3.1 * k, zz + 0.5], R);
       ball(1.05 * k, "#729a54", [s * x + 0.9 * k, 3.3 * k, zz + 0.2], R);
@@ -150,99 +149,4 @@ export function clouds(): THREE.Group {
   const b = bake(g);
   b.traverse((o) => { o.castShadow = false; });
   return b;
-}
-
-// ---- The meeting room ----
-
-export const DESK = 1.12;
-export const FOLDER_Z = 0.75;
-
-export function office(open: [w: number, h: number] | null, table: number): THREE.Group {
-  const R = new THREE.Group(), F = new THREE.Group();
-  const boards = ["#b98d63", "#b2855b", "#c0956c", "#ad8158"];
-  for (let k = 0, x = -9; x < 9; x += 0.5, k++) box(0.485, 0.04, 18, boards[(k * 3) % 4], [x, -0.02, 2], R, 0.004, 1);
-  box(8, 0.03, 5.6, "#7f2f35", [0, 0.015, 0.6], R, 0.01, 1);
-  box(7.5, 0.034, 5.1, "#d9b873", [0, 0.016, 0.6], R, 0.01, 1);
-  box(7.3, 0.038, 4.9, "#8d383e", [0, 0.017, 0.6], R, 0.01, 1);
-
-  const z = -2.6;
-  box(18, 6, 0.1, CREAM, [0, 3, z - 0.05], R, 0.01, 1);
-  box(18, 1.5, 0.1, W1, [0, 0.75, z + 0.02], R, 0.01, 1);
-  for (let i = 0; i < 12; i++) {
-    box(1.24, 1.05, 0.08, W2, [-8.2 + i * 1.5, 0.78, z + 0.06], R, 0.02);
-    box(1.1, 0.92, 0.1, W1, [-8.2 + i * 1.5, 0.78, z + 0.075], R, 0.03);
-  }
-  box(18, 0.12, 0.22, W3, [0, 1.54, z + 0.06], R, 0.03);
-
-  // Shelves of law books, in sets
-  const sets = ["#7f2f35", "#2d4a66", "#4a6a4c", "#a5732f", "#5b3f2e"];
-  for (const s of [-1, 1]) {
-    const b = group(R, [s * 4.55, 0, z + 0.3]);
-    box(3.1, 5.1, 0.1, W2, [0, 2.55, -0.2], b, 0.01, 1);
-    for (const a of [-1, 1]) box(0.14, 5.1, 0.6, W1, [a * 1.55, 2.55, 0], b, 0.02);
-    for (let r = 0; r < 6; r++) box(3.1, 0.12, 0.6, r === 5 ? W3 : W1, [0, 0.08 + r * 1.0, 0], b, 0.02);
-    for (let r = 0; r < 5; r++) {
-      let x = -1.42;
-      const color = sets[(r * 2 + (s > 0 ? 3 : 0)) % 5], color2 = sets[(r * 2 + (s > 0 ? 4 : 1)) % 5];
-      for (let i = 0; x < 1.3; i++) {
-        if (r === 3 && s < 0 && x > 0.35) break;
-        const w = 0.17, h = 0.72;
-        const c = i < 8 ? color : color2;
-        box(w - 0.012, h, 0.4, c, [x + w / 2, 0.14 + r + h / 2, 0.04], b, 0.02);
-        for (const y of [0.2, 0.56]) box(w - 0.008, 0.035, 0.404, "#d9b873", [x + w / 2, 0.14 + r + y, 0.04], b, 0.004, 1);
-        x += w;
-      }
-      if (r === 3 && s < 0) scales(b, [0.92, 3.14, 0.05], 0.85);
-    }
-  }
-
-  // Window onto the day outside
-  box(4.6, 3.3, 0.16, W3, [0, 3.45, z + 0.02], R, 0.03);
-  box(4.2, 2.9, 0.1, paint("#bfdcea", 1, 0, 0.6), [0, 3.45, z + 0.08], R, 0.01, 1);
-  for (const [x, y, r] of [[-1.2, 4.2, 0.24], [-0.85, 4.3, 0.33], [-0.45, 4.2, 0.25], [1.2, 3.8, 0.2], [1.5, 3.85, 0.25]]) ball(r, paint("#ffffff", 1, 0, 0.6), [x, y, z + 0.13], R, [1.2, 0.8, 0.05]);
-  for (const [x, w, h] of [[-1.7, 0.7, 0.9], [-0.95, 0.6, 0.6], [1.0, 0.7, 0.75], [1.72, 0.6, 1.1]]) box(w, h, 0.03, paint("#93b0bd", 1, 0, 0.4), [x, 2.0 + h / 2, z + 0.14], R, 0.005, 1);
-  for (const x of [-0.72, 0.72]) box(0.09, 2.9, 0.12, W3, [x, 3.45, z + 0.14], R, 0.01);
-  box(4.2, 0.09, 0.12, W3, [0, 3.75, z + 0.14], R, 0.01);
-  box(4.9, 0.14, 0.4, W3, [0, 1.78, z + 0.15], R, 0.03);
-
-  // The table
-  const deep = open ? 4.6 : 2.3, t = group(R, [0, 0, FOLDER_Z - (open ? 0 : 0.15)]);
-  box(table, 0.13, deep, W3, [0, DESK - 0.065, 0], t, 0.05);
-  box(table - 0.5, 0.16, deep - 0.5, W1, [0, DESK - 0.2, 0], t, 0.02);
-  for (const a of [-1, 1]) for (const c of [-1, 1]) box(0.2, DESK - 0.1, 0.2, W2, [a * (table / 2 - 0.35), (DESK - 0.1) / 2, c * (deep / 2 - 0.35)], t, 0.03);
-
-  if (!open) {
-    // A desk lamp with an open dome
-    const l = group(R, [-table * 0.24, DESK, -0.1]);
-    cyl(0.2, 0.24, 0.06, GOLD, [0, 0.03, 0], l);
-    cyl(0.03, 0.03, 0.62, GOLD, [0, 0.35, 0], l);
-    mesh(new THREE.SphereGeometry(0.34, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), twoSided(paint("#2f7d55", 0.35)), [0, 0.55, 0], l).scale.y = 0.78;
-    ball(0.05, GOLD, [0, 0.84, 0], l);
-    ball(0.12, paint("#fff3d2", 0.5, 0, 0.5), [0, 0.6, 0], l);
-  }
-  if (!open) {
-    const mug = group(R, [table * 0.26, DESK, 0.05]);
-    mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.32, 28, 1, true), twoSided(paint("#f6f2ea", 0.3)), [0, 0.16, 0], mug);
-    cyl(0.155, 0.155, 0.02, "#4a2d1c", [0, 0.26, 0], mug);
-    mesh(new THREE.TorusGeometry(0.1, 0.028, 10, 24), "#f6f2ea", [0.2, 0.16, 0], mug);
-  }
-  const pen = group(R, open ? [-2.12, DESK + 0.03, 0.9] : [-table * 0.24, DESK + 0.03, 1.2], open ? 1.4 : 0.4);
-  link(V(-0.3, 0, 0), V(0.28, 0, 0), 0.03, "#2b2b33", pen);
-  link(V(0.28, 0, 0), V(0.4, 0, 0), 0.014, GOLD, pen);
-
-  // The case folder
-  const f = group(F, [0, DESK, FOLDER_Z]);
-  if (open) {
-    const [w, h] = open;
-    box(w, 0.03, h, "#d9b873", [0, 0.015, 0], f, 0.01);
-    box(0.7, 0.025, 0.16, "#d9b873", [-w / 2 + 0.55, 0.014, -h / 2 - 0.04], f, 0.01);
-  } else {
-    box(1.75, 0.03, 1.25, "#d9b873", [0, 0.015, 0.45], f, 0.01);
-    box(1.68, 0.03, 1.18, "#f7f1e3", [0.03, 0.04, 0.45], f, 0.006);
-    box(1.75, 0.03, 1.25, "#e0c07e", [0, 0.068, 0.45], f, 0.01);
-    box(0.5, 0.025, 0.14, "#d9b873", [-0.5, 0.014, -0.22], f, 0.01);
-  }
-  const out = new THREE.Group();
-  out.add(bake(R), bake(F));
-  return out;
 }
