@@ -2,14 +2,12 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Look, Looks } from "../game/looks";
 import type { Role } from "../game/types";
-import { bake, box, mesh } from "./bake";
 import type { Vec } from "./bake";
 import { lawyerCharacter, witnessCharacter } from "./characters";
 import type { Character, Pose } from "./characters";
 import { TOP, clouds, courthouse } from "./courthouse";
 import { Robot } from "./robot";
 import type { Rect } from "./stage";
-import { GOLD } from "./wear";
 
 // The courthouse steps, where everything before the trial happens.
 
@@ -49,22 +47,6 @@ function view({ kind, compact, column, witnesses }: Scene, frame: Rect): Omit<Ai
   // Where there's height to spare, they stand nearer the middle of it than the bottom.
   const spare = kind === "pick" ? 0 : (fit[0] * frame.h) / frame.w - fit[1];
   return aimAt([0, 1.9, 14.5], [0, 1.65 - Math.min(0.7, Math.max(0, spare / 2)), 6], fit);
-}
-
-// The things the lawyers have with them in court.
-function carry(r: Robot, side: Role) {
-  const g = new THREE.Group();
-  if (side === "prosecutor") {
-    box(0.44, 0.58, 0.06, "#c9a25c", [0, -0.2, 0.06], g, 0.02);
-    box(0.4, 0.54, 0.04, "#fbf8f0", [0.02, -0.17, 0.02], g, 0.01);
-  } else {
-    box(0.64, 0.42, 0.2, "#6e3f22", [0, -0.33, 0], g, 0.05);
-    box(0.66, 0.04, 0.22, GOLD, [0, -0.25, 0], g, 0.01);
-    mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 20, Math.PI), "#3b2314", [0, -0.12, 0], g);
-  }
-  const b = bake(g);
-  b.position.set(...r.grip(side === "prosecutor" ? -1 : 1));
-  r.root.add(b);
 }
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -229,7 +211,7 @@ export class Steps {
   // ---- People ----
 
   private put(c: Character, scale: number, pose: Pose) {
-    const r = new Robot(c);
+    const r = new Robot(c, { outdoors: true });
     r.root.scale.setScalar(scale);
     r.setPose(pose);
     r.lightHead();
@@ -242,7 +224,6 @@ export class Steps {
     const [person, robot] = [true, false].map((human) => {
       const r = this.put(lawyerCharacter(side, human), left ? 1.06 : 1.04, "hang");
       r.root.rotation.y = left ? 0.2 : -0.2;
-      if (!(left && human)) carry(r, side); // a person hugs the folder instead, which is part of the pose
       root.add(r.root);
       return r;
     });
