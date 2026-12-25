@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { V, bake, ball, box, cyl, link, mesh, paint, polygon, slab, twoSided } from "../courtroom/bake";
 import type { Vec } from "../courtroom/bake";
+import { doors } from "../courtroom/room";
 import { GOLD } from "../courtroom/wear";
 
 // The two places the pre-trial mocks add next to the courtroom: a law office and the courthouse steps.
@@ -77,10 +78,10 @@ export function courthouse(): THREE.Group {
   for (const s of [-1, 1]) {
     box(1.5, 1.35, 4.2, STONE, [s * 7.2, 0.67, 2.6], R, 0.04);
     box(1.7, 0.16, 4.4, STONE3, [s * 7.2, 1.4, 2.6], R, 0.04);
-    cyl(0.2, 0.26, 0.2, "#2f3a36", [s * 7.2, 1.58, 3.9], R);
-    cyl(0.06, 0.09, 2.1, "#2f3a36", [s * 7.2, 2.6, 3.9], R);
-    ball(0.36, paint("#fff3d2", 0.4, 0, 0.35), [s * 7.2, 3.95, 3.9], R);
-    cyl(0.1, 0.18, 0.1, "#2f3a36", [s * 7.2, 3.62, 3.9], R);
+    cyl(0.2, 0.26, 0.2, "#2f3a36", [s * 7.2, 1.58, 1.6], R);
+    cyl(0.06, 0.09, 2.1, "#2f3a36", [s * 7.2, 2.6, 1.6], R);
+    ball(0.36, paint("#fff3d2", 0.4, 0, 0.35), [s * 7.2, 3.95, 1.6], R);
+    cyl(0.1, 0.18, 0.1, "#2f3a36", [s * 7.2, 3.62, 1.6], R);
   }
 
   // Walls, doors, windows
@@ -88,11 +89,12 @@ export function courthouse(): THREE.Group {
   box(18, 7.2, 0.6, "#e9dfca", [0, TOP + 3.4, z - 0.3], R, 0.02, 1);
   box(18.2, 0.9, 0.8, STONE2, [0, TOP + 0.2, z - 0.3], R, 0.03, 1);
   for (const s of [-1, 1]) box(4, 1.4, 5.4, STONE2, [s * 9.2, 0.6, z + 1.2], R, 0.03, 1);
-  box(3.3, 4.9, 0.3, STONE3, [0, TOP + 2.45, z + 0.05], R, 0.03);
+  // The courtroom's own doors
+  const entry = group(R, [0, TOP, z + 0.05]);
+  entry.scale.setScalar(1.12);
+  doors(entry, [0, 0, 0], 0);
+  box(0.06, 3.95, 0.12, W2, [0, 1.98, 0.13], entry, 0.005, 1);
   for (const s of [-1, 1]) {
-    box(1.28, 4.4, 0.16, W2, [s * 0.67, TOP + 2.2, z + 0.2], R, 0.02);
-    for (const y of [3.35, 1.95, 0.75]) box(0.94, y > 3 ? 1.3 : y > 1 ? 1.1 : 0.9, 0.08, W1, [s * 0.67, TOP + y, z + 0.28], R, 0.04);
-    link(V(s * 0.16, TOP + 1.6, z + 0.4), V(s * 0.16, TOP + 2.3, z + 0.4), 0.045, GOLD, R);
     for (const x of [3.4, 6.0]) {
       box(1.5, 3.5, 0.2, STONE3, [s * x, TOP + 2.7, z + 0.05], R, 0.03);
       box(1.14, 3.1, 0.1, "#6f95a8", [s * x, TOP + 2.7, z + 0.13], R, 0.01);
@@ -150,12 +152,12 @@ export function clouds(): THREE.Group {
   return b;
 }
 
-// ---- The law office ----
+// ---- The meeting room ----
 
 export const DESK = 1.12;
 export const FOLDER_Z = 0.75;
 
-export function office(open: [w: number, h: number] | null): THREE.Group {
+export function office(open: [w: number, h: number] | null, table: number): THREE.Group {
   const R = new THREE.Group(), F = new THREE.Group();
   const boards = ["#b98d63", "#b2855b", "#c0956c", "#ad8158"];
   for (let k = 0, x = -9; x < 9; x += 0.5, k++) box(0.485, 0.04, 18, boards[(k * 3) % 4], [x, -0.02, 2], R, 0.004, 1);
@@ -203,30 +205,26 @@ export function office(open: [w: number, h: number] | null): THREE.Group {
   box(4.2, 0.09, 0.12, W3, [0, 3.75, z + 0.14], R, 0.01);
   box(4.9, 0.14, 0.4, W3, [0, 1.78, z + 0.15], R, 0.03);
 
-  // The desk
-  const t = group(R, [0, 0, 0.75]);
-  box(6.2, 0.13, 3.1, W3, [0, DESK - 0.065, 0], t, 0.05);
-  box(5.7, 0.95, 2.6, W1, [0, 0.52, 0], t, 0.02);
-  for (let i = 0; i < 4; i++) {
-    box(1.24, 0.72, 0.08, W2, [-2.1 + i * 1.4, 0.54, 1.3], t, 0.02);
-    box(1.08, 0.58, 0.1, W1, [-2.1 + i * 1.4, 0.54, 1.31], t, 0.03);
+  // The table
+  const deep = open ? 4.6 : 2.3, t = group(R, [0, 0, FOLDER_Z - (open ? 0 : 0.15)]);
+  box(table, 0.13, deep, W3, [0, DESK - 0.065, 0], t, 0.05);
+  box(table - 0.5, 0.16, deep - 0.5, W1, [0, DESK - 0.2, 0], t, 0.02);
+  for (const a of [-1, 1]) for (const c of [-1, 1]) box(0.2, DESK - 0.1, 0.2, W2, [a * (table / 2 - 0.35), (DESK - 0.1) / 2, c * (deep / 2 - 0.35)], t, 0.03);
+
+  if (!open) {
+    // A desk lamp with an open dome
+    const l = group(R, [-table * 0.24, DESK, -0.1]);
+    cyl(0.2, 0.24, 0.06, GOLD, [0, 0.03, 0], l);
+    cyl(0.03, 0.03, 0.62, GOLD, [0, 0.35, 0], l);
+    mesh(new THREE.SphereGeometry(0.34, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), twoSided(paint("#2f7d55", 0.35)), [0, 0.55, 0], l).scale.y = 0.78;
+    ball(0.05, GOLD, [0, 0.84, 0], l);
+    ball(0.12, paint("#fff3d2", 0.5, 0, 0.5), [0, 0.6, 0], l);
   }
-
-  // Banker's lamp
-  const l = group(R, [-2.55, DESK, 0.1], 0.35);
-  cyl(0.24, 0.28, 0.07, GOLD, [0, 0.035, 0], l);
-  cyl(0.03, 0.03, 0.72, GOLD, [0, 0.4, 0], l);
-  const shade = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.95, 24, 1, false, 0, Math.PI), twoSided(paint("#2f7d55", 0.25)), [0, 0.74, 0.02], l);
-  shade.rotation.set(0, 0, Math.PI / 2);
-
-  // Papers, coffee, a briefcase
-  const pile = group(R, [2.45, DESK, 0.05], -0.12);
-  ["#c9a25c", "#b5895a", "#d9b873", "#c9a25c"].forEach((c, i) => box(0.95, 0.075, 0.72, c, [((i * 7) % 3) * 0.03 - 0.03, 0.04 + i * 0.08, ((i * 5) % 3) * 0.02], pile, 0.01).rotation.y = ((i * 3) % 4) * 0.05 - 0.07);
-  const mug = group(R, [2.5, DESK, 1.35]);
+  const mug = group(R, open ? [2.1, DESK, 1.2] : [table * 0.26, DESK, 0.05]);
   mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.32, 28, 1, true), twoSided(paint("#f6f2ea", 0.3)), [0, 0.16, 0], mug);
   cyl(0.155, 0.155, 0.02, "#4a2d1c", [0, 0.26, 0], mug);
   mesh(new THREE.TorusGeometry(0.1, 0.028, 10, 24), "#f6f2ea", [0.2, 0.16, 0], mug);
-  const pen = group(R, [-2.4, DESK + 0.03, 1.5], 0.5);
+  const pen = group(R, open ? [-2.12, DESK + 0.03, 0.9] : [-table * 0.24, DESK + 0.03, 1.2], open ? 1.4 : 0.4);
   link(V(-0.3, 0, 0), V(0.28, 0, 0), 0.03, "#2b2b33", pen);
   link(V(0.28, 0, 0), V(0.4, 0, 0), 0.014, GOLD, pen);
 

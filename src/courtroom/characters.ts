@@ -84,4 +84,4 @@ export const FACES = {
 } satisfies Record<string, Face>;
 export type FaceName = keyof typeof FACES;
 
-export type Pose = "rest" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
+export type Pose = "rest" | "hang" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
