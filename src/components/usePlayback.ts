@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import type { TranscriptEntry } from "../game/types";
 import { pageStarts, pageText } from "../game/pages";
+import { shotForReaction } from "../courtroom/direct";
+import { REACTION_MS } from "./useReaction";
 
 // The trial can run ahead of the player: while they read an answer, the AI is already working on
 // the next line. Playback walks through the transcript at the player's own pace.
@@ -26,7 +28,8 @@ const holdMs = (e: TranscriptEntry | null) => (reducedMotion() ? 0 : e?.kind ===
 function autoAdvanceMs(e: TranscriptEntry, mySpeaker: string): number | null {
   if (e.kind === "objection") return 1500; // a held breath before the ruling
   if (e.kind === "system") return 1200 + Math.max(0, e.text.length - 40) * 20; // the clerk's notices
-  if (e.speaker === mySpeaker) return 1300; // the player wrote it
+  // The player wrote it, so it only stays longer to show somebody's reaction.
+  if (e.speaker === mySpeaker) return shotForReaction(e) ? REACTION_MS : 1300;
   return null;
 }
 

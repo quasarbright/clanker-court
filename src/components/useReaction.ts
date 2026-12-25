@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const BEFORE_MS = 350, SHOWN_MS = 1900;
+export const REACTION_MS = BEFORE_MS + SHOWN_MS;
 
 // Whether to be looking at the reaction to line `id` right now. Each one is shown once, for a moment,
 // while the words stay up. A reaction that comes in after the player has moved on is never shown.

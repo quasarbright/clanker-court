@@ -13,7 +13,7 @@ npm run preview   # serve the production build locally
 npm run deploy    # build + push dist/ to gh-pages branch
 ```
 
-Look at the robots and camera shots without playing: `npm run dev`, then `/clanker-court/gallery.html?parts`, `?parts=mop,beanie` or `?shot=objection&humans=defense` (names in `src/courtroom/gallery.ts`).
+Look at the robots and camera shots without playing: `npm run dev`, then `/clanker-court/gallery.html?parts`, `?parts=mop,beanie`, `?faces`, `?faces=confused` or `?shot=objection&humans=defense` (names in `src/courtroom/gallery.ts`).
 
 ## Architecture
 
@@ -37,11 +37,13 @@ Fully static React/TypeScript/Vite SPA. All LLM calls go from the browser direct
 
 **Objection resolution** (`decideObjection`, `resolveQuestion`): after the examiner asks, the opposing side (NPC or player) may object → `judgeRuling` rules → if sustained, question is struck; else `witnessAnswer` is called.
 
+**Faces** (`src/agents/faces.ts`, `src/game/moods.ts`): after every spoken line a separate small AI call picks who looks how. It gets only words said aloud, never a brief or the story, so a face can't leak a secret. `moods.ts` holds each seat's allowed faces and how rarely it reacts: the judge and the AI's lawyer are professionals and only react to something outrageous. The result lands on the line (`TranscriptEntry.faces`), late or not at all if the call is slow or fails, and nothing waits for it except an answer, for 2.5 seconds.
+
 **Failed AI calls**: a trial step only changes state after its call succeeds, so `retry` just clears `error` and calls `run()` again. Keep new steps that way. Wrap every AI call in `live()`, so a reply that arrives after the player has left can't land in their next game. The objection decision lives in `exam.decision` for the same reason.
 
 ### Agent files (`src/agents/`)
 
-Each agent is a thin function that builds a prompt and calls `src/llm/openrouter.ts`. Agents return typed objects parsed from LLM JSON output. The `counsel` agent handles opposing counsel's questions, objections, and statements; `witness` handles witness answers; `judge` handles rulings; `jury` handles the final verdict.
+Each agent is a thin function that builds a prompt and calls `src/llm/openrouter.ts`. Agents return typed objects parsed from LLM JSON output. The `counsel` agent handles opposing counsel's questions, objections, and statements; `witness` handles witness answers; `judge` handles rulings; `jury` handles the final verdict; `faces` picks the expressions.
 
 ### State
 
@@ -59,7 +61,7 @@ All game state lives in a single Zustand store (`src/store/gameStore.ts`). `Tria
 
 Plain three.js, loaded as its own chunk while the player reads the case file (`load.ts`). It draws only when something changes.
 
-- `direct.ts` turns the line on screen into a `Shot` (view, faces, poses). It is pure and tested. **A defendant's face must never hint at the truth**, so on the stand they always get the plain talking face, and nothing here may read `TrueStory`.
+- `direct.ts` turns the line on screen into a `Shot` (view, faces, poses). It is pure and tested. **A defendant's face must never hint at the truth**, so nothing here may read `TrueStory`, and they have fewer faces than other witnesses (`moods.ts`). `shotForReaction` is the short cut to somebody reacting once a line has been read (`useReaction`).
 - `stage.ts` owns the renderer and cameras (`VIEWS`), and plays a `Shot`. The camera travels to and from the wide view and cuts between close-ups. `hideStragglers` leaves out anyone who would only be a slice at the edge. During an examination the lawyer asking (`Shot.examiner`, from the line's `at.examiner`) stands by the witness stand in every shot.
 - `room.ts` is the furniture, `robot.ts` the body and face, `human.ts` the same for people, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
 - **A lawyer somebody is playing is a person, and everyone the AI plays is a robot** (`humanLawyers` in `direct.ts`, `lawyerCharacter` in `characters.ts`). Both are built by the `Robot` class, so a new pose or face needs a version in `human.ts` too.
