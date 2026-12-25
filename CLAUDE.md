@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev       # dev server at http://localhost:5173
 npm run build     # tsc + vite production build → dist/
 npm run lint      # eslint
-npm test          # vitest: robot looks, dialogue pages, camera and mood choices
+npm test          # vitest: robot looks, hats fitting heads, dialogue pages, camera and mood choices
 npm run preview   # serve the production build locally
 npm run deploy    # build + push dist/ to gh-pages branch
 ```
@@ -64,4 +64,4 @@ Plain three.js, loaded as its own chunk while the player reads the case file (`l
 - `room.ts` is the furniture, `robot.ts` the body and face, `human.ts` the same for people, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
 - **A lawyer somebody is playing is a person, and everyone the AI plays is a robot** (`humanLawyers` in `direct.ts`, `lawyerCharacter` in `characters.ts`). Both are built by the `Robot` class, so a new pose or face needs a version in `human.ts` too.
 - `steps.ts` is the other scene, its own chunk: the courthouse steps before the trial (`courthouse.ts` is the building). Lawyers can be clicked to pick a side, and the witnesses line up for the case file. Same rule about faces: every witness gets the same plain one, and no hat shades a face.
-- `src/game/looks.ts` picks each generated witness's head, color, hat and prop from the kit, by their role. To add a part, build it in `wear.ts`, list it in `looks.ts`, and check it on every head shape in the gallery.
+- `src/game/looks.ts` picks each generated witness's head, color, hat and prop from the kit, by their role. To add a part, build it in `wear.ts`, list it in `looks.ts`, and check it on every head shape in the gallery from the front, side and back (`?parts=beanie&turn=0.9&above=0.35`). `tests/hats.test.ts` checks that no head or face plate comes through a hat.

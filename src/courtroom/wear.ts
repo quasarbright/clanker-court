@@ -59,6 +59,14 @@ export function addSkull({ w, h, d, r, shape }: HeadSize, p: ReturnType<typeof p
   } else mesh(new RoundedBoxGeometry(w, h, d, seg, r), p, [0, 0, 0], H);
 }
 
+// The plate the face is on.
+export const PLATE = "#f6f2ea";
+export function addPlate({ w, h, d, r, shape }: HeadSize, H: Group) {
+  const can = shape === "can", deep = r > 0.22 ? 0.2 : 0;
+  const pw = w * (can || shape === "bell" ? 0.72 : 0.8), ph = h * 0.7;
+  slab(roundRect(pw, ph, Math.min(0.16, ph * 0.3)), can ? 0.12 : 0.05 + deep, PLATE, [0, -0.01 * h, d / 2 - 0.02 - deep - (can ? 0.07 : 0)], H, 0.02);
+}
+
 // A solid built from outlines stacked bottom to top: [height, scale] of the same outline, shifted
 // by `lean` for each unit of height, with `bend` raising parts of it.
 type Layer = [y: number, scale: number];
@@ -111,9 +119,9 @@ const crownOf = ({ w, d }: HeadSize): Outline => oval(Math.min(w * 0.42, 0.45), 
 
 // The line from one ear over the head to the other, `gap` away from it.
 function overHead(size: HeadSize, gap: number): [x: number, y: number][] {
-  // Square corners get a rounder line that stands a little further off.
-  const boxy = gap > 0 && (size.shape === "can" || size.r < 0.15), R = 0.3;
-  const side = boxy ? [0, size.h / 2 + 0.13 - R].map((y) => [size.w / 2 + 0.13 - R, y]) : Array.from({ length: 41 }, (_, i) => {
+  // Around square corners the line needs a small curve of its own.
+  const boxy = gap > 0 && (size.shape === "can" || size.r < 0.15), R = 0.15, off = 0.085;
+  const side = boxy ? [0, size.h / 2 + off - R].map((y) => [size.w / 2 + off - R, y]) : Array.from({ length: 41 }, (_, i) => {
     const y = (i / 40) * size.h / 2;
     return [Math.max(...outline(size, y).map((q) => q[0])), y];
   });
@@ -138,10 +146,11 @@ export function addHat(hat: Hat, size: HeadSize, H: Group) {
   switch (hat) {
     case "scarf": {
       const y = paint("#e9b93d", 0.85);
-      // It follows the head, up over the forehead and down at the back.
+      // It follows the head: above the face plate in front, and down at the back.
       const steps = 14, at: number[] = [], index: number[] = [], hem: THREE.Vector3[] = [];
       for (let t = 0; t <= steps; t++) for (let k = 0; k < N; k++) {
-        const low = edge - 0.02 - 0.34 * (0.5 - 0.5 * Math.sin((k / N) * TAU)) ** 0.8;
+        const back = Math.min(1, Math.max(0, (0.3 - Math.sin((k / N) * TAU)) / 1.1));
+        const low = top - 0.08 - 0.36 * back * back * (3 - 2 * back);
         const u = low + (top - low) * Math.sin((t / steps) * (Math.PI / 2));
         const [x, z] = t === steps ? [0, 0] : outline(size, u, 0.045)[k];
         at.push(x, u + 0.05 * (t / steps), z);
@@ -173,14 +182,15 @@ export function addHat(hat: Hat, size: HeadSize, H: Group) {
       break;
     }
     case "headMirror": {
-      const o = outline(size, edge, 0.02);
-      band(o, edge, 0.045, paint("#3a3a44"), H);
+      const y = edge + 0.035, o = outline(size, y, 0.02);
+      band(o, y, 0.04, paint("#3a3a44"), H);
       const m = new THREE.Group();
-      m.position.set(0, top + 0.08, front(o) + 0.04);
+      m.position.set(0, y + 0.13, front(o) + 0.06);
       m.rotation.x = -0.12;
       H.add(m);
+      link(V(0, y, front(o)), V(0, y + 0.12, front(o) + 0.03), 0.03, INK, H);
       cyl(0.16, 0.16, 0.04, paint("#dfe8ec", 0.15, 0.8), [0, 0, 0], m).rotation.x = Math.PI / 2;
-      cyl(0.045, 0.045, 0.05, INK, [0, 0, 0.005], m).rotation.x = Math.PI / 2;
+      cyl(0.045, 0.045, 0.05, INK, [0, 0, 0.012], m).rotation.x = Math.PI / 2;
       break;
     }
     case "hardHat": {
@@ -246,7 +256,7 @@ export function addHat(hat: Hat, size: HeadSize, H: Group) {
       const p = paint("#3f7d6d", 0.95), pale = paint("#e8e0cc", 0.95);
       const o = outline(size, girth, 0.02);
       stack(o, domeLayers(edge, top - edge + 0.26), p, H);
-      band(o, edge + 0.03, 0.065, pale, H);
+      band(o, edge + 0.065, 0.065, pale, H);
       ball(0.12, pale, [0, top + 0.33, 0], H);
       break;
     }
