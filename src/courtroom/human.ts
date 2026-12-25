@@ -290,6 +290,7 @@ export function humanMouth(g: Group, p: Person, mouth: Face["mouth"]) {
     patch(s, rows, lift, c, g);
   };
   if (mouth === "flat") line([[-0.06, 0.002], [0, -0.003], [0.06, 0.002]], 0.0095);
+  if (mouth === "wide") line([[-0.085, 0], [0, -0.002], [0.085, 0]], 0.0115);
   if (mouth === "small") line([[-0.034, 0], [0, 0.002], [0.034, 0]], 0.011);
   if (mouth === "smile") line([[-0.085, 0.022], [-0.045, -0.006], [0, -0.016], [0.045, -0.006], [0.085, 0.022]], 0.0105);
   if (mouth === "frown") line([[-0.065, -0.016], [-0.035, 0], [0, 0.006], [0.035, 0], [0.065, -0.016]], 0.0105);
@@ -299,6 +300,14 @@ export function humanMouth(g: Group, p: Person, mouth: Face["mouth"]) {
   if (mouth === "open") {
     hole(0.082, 0.03, 0.052, 0, ink, 0.004, 2.4);
     hole(0.05, 0.014, 0.014, -0.034, "#d5635a", 0.008);
+  }
+  if (mouth === "openWide") {
+    hole(0.098, 0.021, 0.034, 0, ink, 0.004, 3.2);
+    hole(0.055, 0.01, 0.01, -0.02, "#d5635a", 0.008);
+  }
+  if (mouth === "openRound") {
+    hole(0.05, 0.05, 0.062, -0.006, ink, 0.004);
+    hole(0.028, 0.014, 0.014, -0.045, "#d5635a", 0.008);
   }
   if (mouth === "grin") {
     hole(0.085, 0.008, 0.062, 0.008, ink, 0.004, 2.4);

@@ -90,6 +90,9 @@ export class Robot {
   get expression() {
     return this.faceName;
   }
+  private get eyesOpen() {
+    return this.tweak.eyes[1] * (1 - ((FACES[this.faceName] as Face).narrow ?? 0));
+  }
   // Open and close the mouth while the words are coming out.
   setTalking(open: boolean) {
     const f: Face = FACES[this.faceName];
@@ -99,7 +102,7 @@ export class Robot {
     return "closed" in FACES[this.faceName];
   }
   setBlink(shut: boolean) {
-    this.eyes.scale.y = shut ? 0.08 : this.tweak.eyes[1];
+    this.eyes.scale.y = shut ? 0.08 : this.eyesOpen;
   }
   turnHead(yaw: number, tilt = 0) {
     this.head.rotation.set(tilt, yaw, this.head.rotation.z);
@@ -181,7 +184,7 @@ export class Robot {
     });
     const lean = f.mouth === "skew" ? flip : 1;
     adjust(this.faceParts.get(wanted[1])!, person ? humanMouthAt : [0, -0.2 * h], mouth.tilt, mouth.x, 0, mouth.w * lean, mouth.h);
-    this.eyes.scale.set(eyes[0], eyes[1], 1);
+    this.eyes.scale.set(eyes[0], this.eyesOpen, 1);
     const [lx, ly] = f.look ?? [0, 0];
     if (this.c.person) {
       // Turning them around the middle of the head keeps the eyes on the curve of the face.
@@ -354,6 +357,7 @@ function buildBrows(g: THREE.Group, w: number, h: number, f: Face, s: -1 | 1) {
 function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
   const y = -0.2 * h, ink = paint(INK, 0.5), tongue = "#d5635a";
   if (mouth === "flat") link(V(-0.09, y, 0), V(0.09, y, 0), 0.017, ink, g, 8);
+  if (mouth === "wide") link(V(-0.135, y, 0), V(0.135, y, 0), 0.02, ink, g, 8);
   if (mouth === "small") link(V(-0.045, y, 0), V(0.045, y, 0), 0.02, ink, g, 8);
   if (mouth === "smile") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.04, y - 0.03 + 0.06 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
   if (mouth === "frown") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.03, y + 0.01 - 0.035 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
@@ -363,6 +367,14 @@ function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
   if (mouth === "open") {
     slab(roundRect(0.24, 0.15, 0.07), 0.01, ink, [0, y, -0.012], g, 0.004);
     ball(1, tongue, [0, y - 0.04, 0.004], g, [0.075, 0.03, 0.01]);
+  }
+  if (mouth === "openWide") {
+    slab(roundRect(0.33, 0.105, 0.045), 0.01, ink, [0, y, -0.012], g, 0.004);
+    ball(1, tongue, [0, y - 0.028, 0.004], g, [0.09, 0.018, 0.01]);
+  }
+  if (mouth === "openRound") {
+    ball(1, ink, [0, y - 0.005, -0.004], g, [0.08, 0.105, 0.015]);
+    ball(1, tongue, [0, y - 0.06, 0.009], g, [0.045, 0.028, 0.008]);
   }
   if (mouth === "grin") {
     // Flat on top and round below.
