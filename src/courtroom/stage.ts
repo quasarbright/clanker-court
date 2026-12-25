@@ -473,9 +473,11 @@ export class Stage {
     const to: Aim = {
       from: new THREE.Vector3(...v.from), at: new THREE.Vector3(...v.at), fit: [...v.fit], frame: this.frame,
     };
-    if ((this.view === "witness" || this.view === "exam") && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
-      to.at.y += 0.22;
-      to.fit[1] += 0.1;
+    // A tall hat pushes the frame up, so its top isn't cut off.
+    if (w && atStand(this.view)) {
+      const over = Math.max(0, w.top + 0.1 - (to.at.y + to.fit[1] / 2));
+      to.at.y += over * 0.7;
+      to.fit[1] += over * 0.6;
     }
     // People's hair reaches higher than a robot's head.
     const alone = this.view === "address" ? shot.addressing : this.view === "prosecutor" || this.view === "defense" ? this.view : null;
