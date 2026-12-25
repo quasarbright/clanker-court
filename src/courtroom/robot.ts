@@ -19,6 +19,7 @@ const POSES: Record<Pose, [Vec, Vec, Vec, Vec]> = {
   rail: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.68, 0.52, 0.2], [0.4, 0.5, 0.62]],
   gavel: [[-0.8, 0.55, 0.35], [-0.45, 0.62, 0.75], [0.85, 0.75, 0.2], [0.75, 1.12, 0.42]],
   stand: [[-0.72, 0.5, 0.0], [-0.7, 0.2, 0.2], [0.74, 0.52, 0.16], [0.62, 0.62, 0.58]],
+  hang: [[-0.67, 0.5, -0.02], [-0.69, 0.16, 0.12], [0.67, 0.5, -0.02], [0.69, 0.16, 0.12]],
   desk: [[-0.74, 0.5, 0.2], [-0.4, 0.52, 0.72], [0.74, 0.5, 0.2], [0.4, 0.52, 0.72]],
   hold: [[-0.68, 0.52, 0.2], [-0.4, 0.5, 0.62], [0.8, 0.52, -0.05], [0.76, 0.88, 0.16]],
 };
@@ -120,6 +121,10 @@ export class Robot {
     if (!p) return;
     const arm = this.poseName === "point" && this.opts.pointsLeft ? p.left : p.right;
     arm.rotation.x = t * (this.poseName === "gavel" ? 0.75 : 0.9);
+  }
+  // Where the middle of the hand on side `s` is with the arms down, for something carried in it.
+  grip(s: -1 | 1): Vec {
+    return this.c.person ? [s * 0.51, 0.87, 0.11] : [s * 0.69, 0.78, 0.12];
   }
   dispose() {
     dispose(this.root);

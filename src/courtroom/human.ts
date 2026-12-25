@@ -364,6 +364,7 @@ const POINT: ArmPose = { wrist: [1.2, 1.3, 0.68], elbow: [0.2, -1, -0.2], finger
 const POSES: Partial<Record<Pose, [working: ArmPose, other: ArmPose]>> = {
   desk: [DESK, DESK],
   rest: [HANG, HANG],
+  hang: [HANG, HANG],
   stand: [GESTURE, HANG],
   point: [POINT, DESK],
 };
@@ -398,7 +399,9 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
     ring(E, W, 0.965, [[-0.03, 0.074, 0.074, 0], [0.03, 0.074, 0.074, 0]], SHIRT, arm);
     link(E.clone().lerp(W, 0.9), W, 0.055, skin, arm);
   }
-  hand(W, side(a.fingers), side(a.palm), s, a.hand, skin, arm);
+  // With the arms down, the outer hand is closed around the folder or the briefcase.
+  const grips = pose === "hang" && s === (c.prop === "folder" ? -1 : 1);
+  hand(W, side(a.fingers), side(a.palm), s, grips ? "fist" : a.hand, skin, arm);
   if (carries) {
     const f = new THREE.Group();
     f.position.set(-0.13, 0.8, 0.265);

@@ -88,7 +88,7 @@ if (q.has("parts")) {
       list.push(r);
     }
   }
-  stage.lineup(out, list, Number(q.get("gap") ?? 1.7), Number(q.get("y") ?? 1.5), Number(q.get("h") ?? 3.6), innerWidth, innerHeight);
+  stage.lineup(out, list, Number(q.get("gap") ?? 1.7), Number(q.get("y") ?? 1.65), Number(q.get("h") ?? 3.9), innerWidth, innerHeight);
 } else {
   const box = Number(q.get("box") ?? 212), top = innerWidth < 600 ? 56 : 24;
   stage.setFrame({ x: 0, y: top, w: innerWidth, h: innerHeight - box - top });

@@ -98,8 +98,9 @@ export const FACES = {
   worriedTalk: { brow: [-0.38, 0.05], eye: 1.12, mouth: "open" },
   shout: { brow: [0.42, -0.01], eye: 1.12, mouth: "shout" },
   shock: { brow: [-0.2, 0.09], eye: 1.3, mouth: "o" },
+  pleased: { brow: [0, 0.03], eye: 1.05, mouth: "smile" },
   think: { brow: [-0.12, 0.05], eye: 1, mouth: "small", look: [0.045, 0.05] },
 } satisfies Record<string, Face>;
 export type FaceName = keyof typeof FACES;
 
-export type Pose = "rest" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
+export type Pose = "rest" | "hang" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
