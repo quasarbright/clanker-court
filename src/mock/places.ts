@@ -220,10 +220,12 @@ export function office(open: [w: number, h: number] | null, table: number): THRE
     ball(0.05, GOLD, [0, 0.84, 0], l);
     ball(0.12, paint("#fff3d2", 0.5, 0, 0.5), [0, 0.6, 0], l);
   }
-  const mug = group(R, open ? [2.1, DESK, 1.2] : [table * 0.26, DESK, 0.05]);
-  mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.32, 28, 1, true), twoSided(paint("#f6f2ea", 0.3)), [0, 0.16, 0], mug);
-  cyl(0.155, 0.155, 0.02, "#4a2d1c", [0, 0.26, 0], mug);
-  mesh(new THREE.TorusGeometry(0.1, 0.028, 10, 24), "#f6f2ea", [0.2, 0.16, 0], mug);
+  if (!open) {
+    const mug = group(R, [table * 0.26, DESK, 0.05]);
+    mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.32, 28, 1, true), twoSided(paint("#f6f2ea", 0.3)), [0, 0.16, 0], mug);
+    cyl(0.155, 0.155, 0.02, "#4a2d1c", [0, 0.26, 0], mug);
+    mesh(new THREE.TorusGeometry(0.1, 0.028, 10, 24), "#f6f2ea", [0.2, 0.16, 0], mug);
+  }
   const pen = group(R, open ? [-2.12, DESK + 0.03, 0.9] : [-table * 0.24, DESK + 0.03, 1.2], open ? 1.4 : 0.4);
   link(V(-0.3, 0, 0), V(0.28, 0, 0), 0.03, "#2b2b33", pen);
   link(V(0.28, 0, 0), V(0.4, 0, 0), 0.014, GOLD, pen);

@@ -142,7 +142,7 @@ const holds = (i: number): Pose => {
 
 function courtroom(people: "all" | "jury" | "none", jury = true) {
   scene.background = new THREE.Color("#e9dcc0");
-  scene.add(new THREE.HemisphereLight("#fff6e6", "#a77c52", 0.75), buildRoom());
+  scene.add(new THREE.HemisphereLight("#fff6e6", "#a77c52", 0.75), buildRoom(!front));
   sun([-4.5, 10, 8.5], [0.6, 0, -1], 10);
   fill([1, 5, -9], 0.9);
   fill([8, 5, 5], 0.75);
@@ -212,11 +212,11 @@ if (screen === "verdict") {
   if (front) {
     courtroom("none", !phone);
     lawyers(
-      { at: [-1.95, 0, 1.6 + step("prosecutor")], yaw: 0.16, pose: "hang" },
-      { at: [1.95, 0, 1.6 + step("defense")], yaw: -0.16, pose: "hang" },
-      [[-1.95, 0, 2.2], [1.95, 0, 2.2]],
+      { at: [-1.5, 0, 4.9 + step("prosecutor")], yaw: 0.16, pose: "hang" },
+      { at: [1.5, 0, 4.9 + step("defense")], yaw: -0.16, pose: "hang" },
+      [[-1.5, 0, 5.5], [1.5, 0, 5.5]],
     );
-    view = { from: [0, 2.9, 9.2], at: [0, 1.62, 1.8], fit: phone || side ? [6.0, 4.5] : [7.4, 4.2] };
+    view = { from: [0, 3.0, 12.2], at: [0, 1.62, 5.1], fit: phone || side ? [5.4, 4.3] : [7.4, 4.2] };
   } else {
     courtroom(screen === "file" ? "none" : "all", !phone);
     view = { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [14.6, 6.3] };
