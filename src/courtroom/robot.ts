@@ -45,6 +45,7 @@ export class Robot {
   private size: { w: number; h: number; d: number };
   private faceName: FaceName = "neutral";
   private poseName: Pose | null = null;
+  private gaze = 0;
 
   constructor(c: Character, opts: RobotOptions = {}) {
     this.c = c;
@@ -83,6 +84,17 @@ export class Robot {
   }
   turnHead(yaw: number, tilt = 0) {
     this.head.rotation.set(tilt, yaw, 0);
+  }
+  // Shift the eyes sideways on the face plate, to look at someone the head isn't quite turned to.
+  look(x: number) {
+    if (x === this.gaze) return;
+    this.gaze = x;
+    this.showFace(FACES[this.faceName]);
+  }
+  // How high the hat or antenna reaches, in the room.
+  get top() {
+    this.root.updateWorldMatrix(true, true);
+    return new THREE.Box3().setFromObject(this.head).max.y;
   }
   get yaw() {
     return this.head.rotation.y;
@@ -133,7 +145,7 @@ export class Robot {
     }
     for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
     const [lx, ly] = f.look ?? [0, 0];
-    this.eyes.position.set(lx, 0.06 * h + ly, 0);
+    this.eyes.position.set(lx + this.gaze, 0.06 * h + ly, 0);
   }
 
   private get skin() {

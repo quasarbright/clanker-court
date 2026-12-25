@@ -50,7 +50,7 @@ function floor(R: THREE.Object3D) {
   flat(20, 16, "#a98f70", [0, -0.01, 3]);
   let k = 0;
   for (let x = -9; x < 9; x += 0.42, k++) {
-    for (let z = -5 - ((k * 1.7) % 2.4); z < 11; z += 2.6) {
+    for (let z = -5 - ((k * 1.7) % 2.4); z < 9; z += 2.6) {
       flat(0.405, 2.585, boards[(k * 3 + Math.floor((z + 9) * 7)) % 5], [x, 0, z + 1.3]);
     }
   }
@@ -130,23 +130,14 @@ function juryBox(R: THREE.Object3D) {
   for (const s of [-1, 1]) panels(2.2, 1.12, group(j, [s * 2.16, 0, -0.65], (s * Math.PI) / 2), 2);
 }
 
-function tables(R: THREE.Object3D, props: boolean) {
+function tables(R: THREE.Object3D) {
   for (const s of [-1, 1]) {
     const t = group(R, [s * 3.45, 0, s < 0 ? 2.6 : 1.65], -s * 0.95);
     box(2.7, 0.11, 1.05, W3, [0, 1.12, 0], t, 0.04);
     box(2.4, 0.75, 0.06, W1, [0, 0.72, 0.42], t, 0.02);
     for (const a of [-1, 1]) for (const c of [-1, 1]) box(0.12, 1.08, 0.12, W2, [a * 1.22, 0.54, c * 0.42], t, 0.02, 1);
     box(0.5, 0.03, 0.66, "#fbf8f0", [s > 0 ? 0.35 : -0.55, 1.19, 0.05], t, 0.008, 1);
-    if (!props) continue;
-    if (s < 0) {
-      box(0.5, 0.09, 0.66, "#c9a25c", [-0.7, 1.22, 0], t, 0.01);
-      continue;
-    }
-    const q = group(t, [-0.95, 1.18, 0.1], 0.2); // the defense's briefcase
-    q.scale.setScalar(0.8);
-    box(0.8, 0.52, 0.24, "#6e3f22", [0, 0.27, 0], q, 0.06);
-    box(0.82, 0.05, 0.26, GOLD, [0, 0.36, 0], q, 0.01);
-    mesh(new THREE.TorusGeometry(0.12, 0.025, 8, 20, Math.PI), "#3b2314", [0, 0.53, 0], q);
+    if (s < 0) box(0.5, 0.09, 0.66, "#c9a25c", [-0.7, 1.22, 0], t, 0.01);
   }
   const chair = group(R, [5.42, 0, 2.32], -0.95); // the defendant's
   box(0.95, 0.1, 0.7, W2, [0, 0.24, 0.1], chair);
@@ -155,6 +146,15 @@ function tables(R: THREE.Object3D, props: boolean) {
   for (const a of [-1, 1]) for (const b of [-0.28, 0.38]) {
     box(0.08, b < 0 ? 1.1 : 0.24, 0.08, W2, [a * 0.42, b < 0 ? 0.55 : 0.12, b], chair, 0.03, 1);
   }
+}
+
+// The defense's. It's its own object because it's in the way when the camera looks at the witness stand.
+function briefcase(R: THREE.Object3D) {
+  const q = group(group(R, [3.45, 0, 1.65], -0.95), [-0.95, 1.18, 0.1], 0.2);
+  q.scale.setScalar(0.8);
+  box(0.8, 0.52, 0.24, "#6e3f22", [0, 0.27, 0], q, 0.06);
+  box(0.82, 0.05, 0.26, GOLD, [0, 0.36, 0], q, 0.01);
+  mesh(new THREE.TorusGeometry(0.12, 0.025, 8, 20, Math.PI), "#3b2314", [0, 0.53, 0], q);
 }
 
 // The scales from the game's logo, as a real brass scale on the clerk's desk.
@@ -207,14 +207,15 @@ function rail(R: THREE.Object3D) {
   }
 }
 
-// `props` are the folder and briefcase on the lawyers' tables, left out while they're being carried.
-export function buildRoom(props = true): THREE.Group {
-  const shell = new THREE.Group(), furniture = new THREE.Group();
+export function buildRoom(): THREE.Group {
+  const shell = new THREE.Group(), furniture = new THREE.Group(), bag = new THREE.Group();
   for (const part of [floor, walls]) part(shell);
-  for (const part of [bench, witnessStand, juryBox, clerksDesk, flag, rail]) part(furniture);
-  tables(furniture, props);
+  for (const part of [bench, witnessStand, juryBox, tables, clerksDesk, flag, rail]) part(furniture);
   const room = new THREE.Group();
-  room.add(bake(shell), bake(furniture));
+  briefcase(bag);
+  const baked = bake(bag);
+  baked.name = "briefcase";
+  room.add(bake(shell), bake(furniture), baked);
   // The light comes in over the walls, so they don't throw shadows across the room.
   room.children[0].traverse((o) => { o.castShadow = false; });
   return room;

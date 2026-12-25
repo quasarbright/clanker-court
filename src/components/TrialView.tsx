@@ -269,11 +269,13 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   const finished = waiting && !!verdict && deliberated;
   useEffect(() => { if (finished) onFinish(); }, [finished, onFinish]);
 
+  // Once an answer has been read out and it's the player's question next, their lawyer comes into view.
+  const myTurnToAsk = prompt?.kind === "question" && caughtUp && play.done;
   const shot = useMemo(() => {
-    if (entry) return shotForEntry(entry, play.page, defendantId);
+    if (entry) return shotForEntry(entry, play.page, defendantId, myTurnToAsk);
     if (prompt) return shotForPrompt(state);
     return shotForWaiting(state, transcript.length === 0);
-  }, [entry, play.page, defendantId, prompt, state, transcript.length]);
+  }, [entry, play.page, defendantId, myTurnToAsk, prompt, state, transcript.length]);
 
   const covered = paused || transcriptOpen;
   useEffect(() => {

@@ -14,22 +14,27 @@ const q = new URLSearchParams(location.search);
 const janitor: Look = { head: "egg", color: "#4fae9b", hat: "scarf", prop: "mop", extra: "none" };
 const look = { ...janitor, ...Object.fromEntries(q) } as Look;
 
-const none = { witnessId: "w", addressing: null, faces: {}, poses: {}, talking: null };
+const none = { witnessId: "w", examiner: null, addressing: null, faces: {}, poses: {}, talking: null };
+const byProsecutor = { ...none, examiner: "prosecutor" as const }, byDefense = { ...none, examiner: "defense" as const };
 const shots: Record<string, Shot> = {
-  question: { ...none, view: "wide", narrowView: "prosecutor", faces: { prosecutor: "talk", witness: "worried" }, poses: { prosecutor: "point" } },
-  defenseAsks: { ...none, view: "wide", narrowView: "defense", faces: { defense: "talk" }, poses: { defense: "point" } },
-  answer: { ...none, view: "witness", faces: { witness: "worriedTalk" } },
-  thinking: { ...none, view: "witness", faces: { witness: "think" } },
-  objection: { ...none, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
-  prosecutorObjects: { ...none, view: "prosecutor", faces: { prosecutor: "shout" }, poses: { prosecutor: "point" } },
-  ruling: { ...none, view: "judge", faces: { judge: "talk" } },
+  question: { ...byProsecutor, view: "exam", faces: { prosecutor: "talk", witness: "worried" } },
+  defenseAsks: { ...byDefense, view: "exam", faces: { defense: "talk" } },
+  answer: { ...byProsecutor, view: "witness", faces: { witness: "worriedTalk" } },
+  answerStern: { ...byProsecutor, view: "witness", faces: { witness: "sternTalk" } },
+  answerDefense: { ...byDefense, view: "witness", faces: { witness: "talk" } },
+  thinking: { ...byProsecutor, view: "witness", faces: { witness: "think" } },
+  objection: { ...byProsecutor, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
+  prosecutorObjects: { ...byDefense, view: "prosecutor", faces: { prosecutor: "shout" }, poses: { prosecutor: "point" } },
+  ruling: { ...byProsecutor, view: "judge", faces: { judge: "talk" } },
   verdict: { ...none, witnessId: null, view: "jury", faces: { jury: "talk" }, foremanStands: true },
   deliberating: { ...none, witnessId: null, view: "jury", juryTalks: true },
   opening: { ...none, witnessId: null, view: "statement", addressing: "prosecutor", faces: { prosecutor: "talk" } },
   openingClose: { ...none, witnessId: null, view: "address", addressing: "prosecutor", faces: { prosecutor: "talk" } },
   defenseOpening: { ...none, witnessId: null, view: "statement", addressing: "defense", faces: { defense: "talk" } },
   defenseOpeningClose: { ...none, witnessId: null, view: "address", addressing: "defense", faces: { defense: "talk" } },
-  defendantTestifies: { ...none, witnessId: "d", view: "witness", faces: { witness: "talk" } },
+  defendantTestifies: { ...byDefense, witnessId: "d", view: "witness", faces: { witness: "talk" } },
+  defendantAsked: { ...byProsecutor, witnessId: "d", view: "exam", faces: { prosecutor: "talk" } },
+  wide: { ...byProsecutor, view: "wide" },
   empty: { ...none, witnessId: null, view: "wide" },
 };
 

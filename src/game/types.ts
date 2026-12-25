@@ -104,6 +104,7 @@ export interface EntryContext {
   witnessId: string;
   witnessName: string;
   stage: ExamStage;
+  examiner: Side; // whose lawyer is asking
   question: number; // 1 for the first question of this stage
   moment?: "called" | "cross" | "excused";
 }
