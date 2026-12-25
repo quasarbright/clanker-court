@@ -356,7 +356,7 @@ interface ArmPose {
 }
 const DESK: ArmPose = { wrist: [0.36, 0.56, 0.48], elbow: [0.9, -0.3, -0.8], fingers: [-0.18, -0.22, 1], palm: [0, -1, -0.2], hand: "flat" };
 const HANG: ArmPose = { wrist: [0.49, 0.29, 0.08], elbow: [0.35, 0, -1], fingers: [-0.02, -1, 0.14], palm: [-1, 0, 0], hand: "relaxed" };
-const GESTURE: ArmPose = { wrist: [0.5, 0.9, 0.43], elbow: [0.5, -0.8, -0.5], fingers: [0.18, 0.22, 1], palm: [-0.35, 1, -0.1], hand: "open" };
+const GESTURE: ArmPose = { wrist: [0.47, 0.92, 0.36], elbow: [0.5, -0.8, -0.5], fingers: [0.18, 0.22, 1], palm: [-0.35, 1, -0.1], hand: "open" };
 const CLASP: ArmPose = { wrist: [0.27, 0.74, 0.35], elbow: [0.9, -0.5, -0.6], fingers: [-0.9, 0.12, 0.25], palm: [0, 0, -1], hand: "relaxed" };
 const POINT: ArmPose = { wrist: [1.2, 1.3, 0.68], elbow: [0.2, -1, -0.2], fingers: [0.8, 0.12, 0.6], palm: [0, -1, 0], hand: "point" };
 

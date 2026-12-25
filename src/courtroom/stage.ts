@@ -51,6 +51,8 @@ const PLACES = {
   defense: { at: [4.1, 0, 1.25], yaw: -0.7, closeYaw: -1.0, scale: 1.04 },
   defendant: { at: [5.2, -0.3, 2.2], yaw: -0.75, closeYaw: -1.15, scale: 0.95 },
   asking: { at: [1.68, 0, -1.2], yaw: 0.75, scale: 0.92 }, // by the witness stand
+  // A person stands a little closer, or the corner of the bench lines up with their nose and makes it look long.
+  askingPerson: { at: [1.9, 0, -1.2], yaw: 0.75, scale: 0.92 },
   floor: { at: [-3.9, 0, 0.6], yaw: 2.95, scale: 1.05 }, // in front of the jury
 } satisfies Record<string, Place>;
 
@@ -429,7 +431,7 @@ export class Stage {
   }
 
   private spotFor(who: Lawyer, shot: Shot): Place {
-    return shot.addressing === who ? PLACES.floor : shot.examiner === who ? PLACES.asking : PLACES[who];
+    return shot.addressing === who ? PLACES.floor : shot.examiner === who ? (this.lawyers[who].person ? PLACES.askingPerson : PLACES.asking) : PLACES[who];
   }
 
   private moveTo(shot: Shot, cut: boolean) {
