@@ -2,7 +2,7 @@ import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
 import { holdBack } from "./components/holdBack";
-import { OpponentLeft, Pretrial } from "./components/Pretrial";
+import { LeaveDialog, OpponentLeft, Pretrial } from "./components/Pretrial";
 import { CaseFileModal } from "./components/CaseFileModal";
 import { TranscriptModal } from "./components/TranscriptModal";
 import { TrialView } from "./components/TrialView";
@@ -60,10 +60,7 @@ export default function App() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeCaseFile = useCallback(() => setCaseFileOpen(false), []);
   const closeTranscript = useCallback(() => setTranscriptOpen(false), []);
-  const closeSettings = useCallback(() => {
-    setSettingsOpen(false);
-    setAskToQuit(false);
-  }, []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   // In a trial, the browser's back button asks before anything is lost.
   useEffect(() => {
     if (!inCourt) return;
@@ -71,8 +68,8 @@ export default function App() {
     const onBack = () => {
       holdBack();
       setCaseFileOpen(false);
+      setSettingsOpen(false);
       setAskToQuit(true);
-      setSettingsOpen(true);
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
@@ -80,7 +77,7 @@ export default function App() {
 
   const modals = (
     <>
-      {settingsOpen && <SettingsModal key={String(askToQuit)} askToQuit={askToQuit} dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
+      {settingsOpen && <SettingsModal dismissable onClose={closeSettings} onQuit={inCourt ? reset : undefined} />}
       {transcriptOpen && <TranscriptModal entries={useGame.getState().transcript} onClose={closeTranscript} />}
       {caseFileOpen && caseFile && <CaseFileModal caseFile={caseFile} portraits={portraits} onClose={closeCaseFile} />}
     </>
@@ -99,11 +96,15 @@ export default function App() {
     return (
       <ApiKeyGate>
         <TrialView
-          paused={settingsOpen || caseFileOpen || opponentLeft}
+          paused={settingsOpen || caseFileOpen || askToQuit || opponentLeft}
           onOpenCaseFile={openCaseFile}
           onOpenSettings={openSettings}
           onFinish={finishTrial}
         />
+        {askToQuit && !opponentLeft && (
+          <LeaveDialog title="Quit This Trial?" text="This ends the trial, and the case can't be played again." stay="Keep Playing" go="Quit Trial"
+            onStay={() => setAskToQuit(false)} onLeave={() => { setAskToQuit(false); reset(); }} />
+        )}
         {opponentLeft && <OpponentLeft onLeave={reset} />}
         {modals}
       </ApiKeyGate>

@@ -66,7 +66,7 @@ function CaseIdea({ value, onChange, onEnter, short }: { value: string; onChange
   );
 }
 
-function LeaveDialog({ title, text, stay, onStay, onLeave }: { title: string; text: string; stay: string; onStay: () => void; onLeave: () => void }) {
+export function LeaveDialog({ title, text, stay, go = "Leave", onStay, onLeave }: { title: string; text: string; stay: string; go?: string; onStay: () => void; onLeave: () => void }) {
   const dialog = useDialog(onStay);
   return (
     <div className="modal-backdrop" onClick={onStay}>
@@ -76,7 +76,7 @@ function LeaveDialog({ title, text, stay, onStay, onLeave }: { title: string; te
           <p style={{ margin: 0 }}>{text}</p>
           <div className="ctl ctl-pair">
             <button onClick={onStay}>{stay}</button>
-            <button className="danger" onClick={onLeave}>Leave</button>
+            <button className="danger" onClick={onLeave}>{go}</button>
           </div>
         </div>
       </div>
