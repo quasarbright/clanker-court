@@ -3,6 +3,7 @@ import type { Looks } from "../game/looks";
 import type { Lawyer, Shot } from "../courtroom/direct";
 import { lawyerCharacter } from "../courtroom/characters";
 import { loadStage } from "../courtroom/load";
+import { play } from "../sound/player";
 import type { Rect, Stage } from "../courtroom/stage";
 
 interface Props {
@@ -20,6 +21,9 @@ interface Props {
 export function Courtroom({ shot, frame, talking, humans, looks, defendantId, onPortraits }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
+  const [failed, setFailed] = useState(false);
+  const ruling = failed && !!shot.gavel;
+  useEffect(() => { if (ruling) play("gavel", 0.3); }, [ruling]);
 
   const { prosecutor, defense } = humans;
   useEffect(() => {
@@ -30,11 +34,15 @@ export function Courtroom({ shot, frame, talking, humans, looks, defendantId, on
       .then(({ Stage }) => {
         if (gone) return;
         made = new Stage(el, { prosecutor: lawyerCharacter("prosecutor", prosecutor), defense: lawyerCharacter("defense", defense) });
+        made.onGavel = () => play("gavel");
         made.resize(el.clientWidth, el.clientHeight);
         sizes.observe(el);
         setStage(made);
       })
-      .catch((e) => console.error("The 3D courtroom couldn't start.", e));
+      .catch((e) => {
+        console.error("The 3D courtroom couldn't start.", e);
+        if (!gone) setFailed(true);
+      });
     return () => {
       gone = true;
       sizes.disconnect();

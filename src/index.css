@@ -276,7 +276,7 @@ ul.facts li { margin: 4px 0; }
 /* Phone */
 .court.narrow .hud { left: 10px; right: 10px; top: 10px; gap: 6px; }
 .court.narrow .chip, .court.side .chip { display: none; }
-.court.narrow .hud button { flex: 1; padding: 0 6px; font-size: 0.95rem; }
+.court.narrow .hud button:not(.icon) { flex: 1; padding: 0 6px; font-size: 0.95rem; }
 .court.narrow .ctl-end, .court.side .ctl-end { flex-direction: column; align-items: stretch; }
 .court.narrow .ctl-end button, .court.side .ctl-end button { min-height: 52px; font-size: 1.125rem; }
 .court.narrow .ctl-end .busy, .court.side .ctl-end .busy { justify-content: center; margin: 0; }
@@ -309,7 +309,7 @@ ul.facts li { margin: 4px 0; }
 
 /* Wide but short: the words get their own column */
 .court.side .hud { right: auto; left: 12px; top: 10px; }
-.court.side .hud button { padding: 0 12px; font-size: 0.95rem; }
+.court.side .hud button:not(.icon) { padding: 0 12px; font-size: 0.95rem; }
 .court.side .box {
   left: auto; right: 0; top: 0; bottom: 0; transform: none;
   width: clamp(330px, 42%, 420px);

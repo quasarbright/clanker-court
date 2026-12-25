@@ -12,6 +12,8 @@ import { hasApiKey } from "../store/settings";
 import { SettingsModal } from "./ApiKeyGate";
 import { CaseHead, CasePaper } from "./CasePaper";
 import { Courthouse } from "./Courthouse";
+import { SoundButton } from "./SoundButton";
+import { play } from "../sound/player";
 import { holdBack } from "./holdBack";
 import { useDialog } from "./useDialog";
 import { useScreen } from "./useLayout";
@@ -125,6 +127,13 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     : multiplayerRole === "host" && guestConnected ? "ready"
     : multiplayerRole === "host" && roomCode ? "room"
     : menu;
+
+  // Making a case takes a while, and so does waiting for somebody to join, so players look away.
+  const before = useRef(at);
+  useEffect(() => {
+    if (at !== before.current && (at === "file" || at === "ready")) play("ready");
+    before.current = at;
+  }, [at]);
 
   // ---- Layout ----
 
@@ -313,6 +322,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     <nav className="hud">
       {!["home", "solo", "host"].includes(at) && !(at === "guest" && !connected && !busy) && <button onClick={mainMenu}>Main Menu</button>}
       <button className="settings-button" onClick={onOpenSettings}>Settings</button>
+      <SoundButton />
     </nav>
   );
 

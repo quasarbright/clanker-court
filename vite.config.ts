@@ -5,4 +5,5 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: "/clanker-court/",
+  build: { rollupOptions: { input: ["index.html", "sounds.html"] } },
 })

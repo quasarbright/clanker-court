@@ -12,6 +12,8 @@ import { Courtroom } from "./Courtroom";
 import { TranscriptModal } from "./TranscriptModal";
 import { usePlayback } from "./usePlayback";
 import { useReaction } from "./useReaction";
+import { SoundButton } from "./SoundButton";
+import { useTrialSound } from "../sound/useTrialSound";
 import { useFreeFrame, useScreen } from "./useLayout";
 import type { Layout } from "./useLayout";
 
@@ -285,6 +287,12 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   }, [reacting, said, entry, play.page, play.heard, myTurnToAsk, prompt, state, transcript.length]);
 
   const covered = paused || transcriptOpen;
+  const humans = humanLawyers(state);
+  useTrialSound({
+    entry, text: play.text, page: play.page, count: play.count, done: play.done, covered,
+    reactingTo: reacting ? said : null, shot, humans, looks: state.looks, defendantId,
+    iWon: (guilty) => guilty === (state.playerRole === "prosecutor"),
+  });
   useEffect(() => {
     if (covered) return;
     const onKey = (e: KeyboardEvent) => {
@@ -361,7 +369,7 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
         shot={shot}
         frame={frame}
         talking={!!entry && play.count > 0 && !play.done && !covered}
-        humans={humanLawyers(state)}
+        humans={humans}
         looks={state.looks}
         defendantId={defendantId}
         onPortraits={onPortraits}
@@ -369,9 +377,10 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
 
       <nav className="hud" ref={hud}>
         <span className="chip"><b>{state.caseFile?.title}</b><span>You: {state.playerRole === "prosecutor" ? "Prosecutor" : "Defense"}</span></span>
-        <button onClick={() => setTranscriptOpen(true)}>Transcript</button>
-        <button onClick={onOpenCaseFile}>Case File</button>
+        <button data-sound="paper" onClick={() => setTranscriptOpen(true)}>Transcript</button>
+        <button data-sound="paper" onClick={onOpenCaseFile}>Case File</button>
         <button onClick={onOpenSettings}>Settings</button>
+        <SoundButton />
       </nav>
 
       {big && frame && (

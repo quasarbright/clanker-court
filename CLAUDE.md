@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev       # dev server at http://localhost:5173
 npm run build     # tsc + vite production build → dist/
 npm run lint      # eslint
-npm test          # vitest: robot looks, hats fitting heads, dialogue pages, camera and mood choices
+npm test          # vitest: robot looks, hats fitting heads, dialogue pages, camera and mood choices, voices
 npm run preview   # serve the production build locally
 npm run deploy    # build + push dist/ to gh-pages branch
 ```
@@ -56,6 +56,14 @@ All game state lives in a single Zustand store (`src/store/gameStore.ts`). `Tria
 `Pretrial` is every screen before the trial (menu, picking a side, hosting, joining, waiting, case file) in front of one 3D scene, the courthouse steps. It works out which screen it is from the store plus the menu choice, measures its panel, and gives the scene the part of the window that's left. `CasePaper` is the text of the case file, used there and by the popup during the trial.
 
 `TrialView` is the 3D courtroom with the dialogue box over it. `usePlayback` reads the transcript out one page at a time, so the screen can be behind the store: controls, errors and the verdict page wait until the reader has caught up. `src/game/pages.ts` splits long lines into pages, and `useLayout` picks the box position for wide, narrow, side and keyboard-up screens.
+
+### Sound (`src/sound/`)
+
+All made in code, no audio files. Hear everything at `/clanker-court/sounds.html` (the sound board, also in the deployed build, linked from nowhere).
+
+- `voices.ts` gives everyone a voice and turns the text on screen into syllables, in time with the letters. Pure and tested. **A voice must never hint at the truth**, same as a face: it depends on the seat, the words and the face already on show.
+- `synth.ts` holds every sound (`SOUNDS`) and `speak`. The room is wood, so sounds are short knocks and wooden bars. What's heard most is quietest. `player.ts` plays them in the game and holds the on/off switch, `useTrialSound.ts` decides what plays during a trial, and the stage says when the gavel lands.
+- Any button taps by itself. Give it `data-sound="paper"` to change that. A new sound goes in `SOUNDS`, which puts it on the board.
 
 ### 3D courtroom (`src/courtroom/`)
 

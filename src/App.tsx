@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
+import { SoundButton } from "./components/SoundButton";
 import { holdBack } from "./components/holdBack";
 import { LeaveDialog, OpponentLeft, Pretrial } from "./components/Pretrial";
 import { CaseFileModal } from "./components/CaseFileModal";
@@ -115,9 +116,10 @@ export default function App() {
     <ApiKeyGate>
       <header className="site-header">
         <span className="site-title">Clanker Court</span>
-        <button onClick={() => setTranscriptOpen(true)}>Transcript</button>
-        {caseFile && <button onClick={openCaseFile}>Case File</button>}
+        <button data-sound="paper" onClick={() => setTranscriptOpen(true)}>Transcript</button>
+        {caseFile && <button data-sound="paper" onClick={openCaseFile}>Case File</button>}
         <button onClick={openSettings}>Settings</button>
+        <SoundButton />
       </header>
 
       {error && (

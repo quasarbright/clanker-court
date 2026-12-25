@@ -1,3 +1,6 @@
+// How fast words appear in the text box, and so how fast people talk.
+export const LETTERS_PER_SECOND = 70;
+
 // "Mr. Grant" and "J. Doe" aren't the end of a sentence.
 const NOT_AN_ENDING = /\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|Lt|Sgt|Prof|[A-HJ-Z])\.$/;
 

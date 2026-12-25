@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import type { TranscriptEntry } from "../game/types";
-import { pageStarts, pageText } from "../game/pages";
+import { LETTERS_PER_SECOND, pageStarts, pageText } from "../game/pages";
 import { shotForReaction } from "../courtroom/direct";
 import { REACTION_MS } from "./useReaction";
 
@@ -18,7 +18,6 @@ export function next(p: Position, starts: number[], lines: number): Position {
   return { line: Math.min(p.line + 1, lines), offset: 0 };
 }
 
-const LETTERS_PER_SECOND = 70;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // The words wait for the moment in the room: the gavel comes down, the foreman gets up.

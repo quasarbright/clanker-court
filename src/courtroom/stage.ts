@@ -88,7 +88,8 @@ export class Stage {
   private fill!: THREE.DirectionalLight;
   private side!: THREE.DirectionalLight;
   private briefcase: THREE.Object3D;
-  private swing: { robot: Robot; start: number; kind: "raise" | "gavel" } | null = null;
+  private swing: { robot: Robot; start: number; kind: "raise" | "gavel"; landed?: boolean } | null = null;
+  onGavel = () => {}; // when it lands
   private raf = 0;
   private timers = { talk: 0, blink: 0, face: 0 };
   private leans: { robot: Robot; start: number; from: number }[] = []; // heads tipping to one side
@@ -584,10 +585,12 @@ export class Stage {
       const { robot, start, kind } = this.swing;
       const t = (now - start) / (kind === "gavel" ? 420 : 260);
       if (t >= 1) {
+        if (kind === "gavel") this.land();
         robot.swing(0);
         this.swing = null;
       } else {
         // Down fast, then back up slowly.
+        if (kind === "gavel" && t >= 0.3) this.land();
         if (kind === "gavel") robot.swing(t < 0 ? 0 : t < 0.3 ? (t / 0.3) ** 2 : 1 - ease((t - 0.3) / 0.7));
         else robot.swing(1 - ease(Math.max(0, t)));
         this.invalidate();
@@ -596,6 +599,12 @@ export class Stage {
     }
     this.render();
   };
+
+  private land() {
+    if (!this.swing || this.swing.landed) return;
+    this.swing.landed = true;
+    this.onGavel();
+  }
 
   // If the last camera move was choppy, draw fewer pixels from now on.
   private easeOff() {
