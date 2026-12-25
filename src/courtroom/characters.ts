@@ -57,7 +57,7 @@ const PROSECUTOR_PERSON = human(PROSECUTOR, {
   face: 0.93, jaw: 0.9, shoulders: 0.96, waist: 0.88,
 });
 const DEFENSE_PERSON = human(DEFENSE, {
-  skin: "#8a5636", hair: "#2a1c18", style: "curls", rolledSleeves: true, lips: "#8f4a3c",
+  skin: "#efbc98", hair: "#6b3f24", style: "short", rolledSleeves: true, lips: "#b8685a",
   face: 1.04, jaw: 1.1, shoulders: 1.08, waist: 1.05,
 });
 // A lawyer somebody is playing is a person, and one played by the AI is a robot.
@@ -144,3 +144,10 @@ export function randomTweak(name: FaceName, random = Math.random): Tweak {
 }
 
 export type Pose = "rest" | "hang" | "desk" | "stand" | "point" | "rail" | "hold" | "gavel";
+
+// What a lawyer standing up has in the hand on side `s`. The folder goes to the witness stand too.
+export function carriedIn(c: Character, pose: Pose, s: -1 | 1): "briefcase" | "folder" | null {
+  if (c.outfit !== "suit") return null;
+  if (c.prop === "folder") return s < 0 && (pose === "stand" || pose === "hang") ? "folder" : null;
+  return s > 0 && pose === "hang" ? "briefcase" : null;
+}

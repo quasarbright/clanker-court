@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { carriedIn } from "./characters";
 import type { Character, Face, Pose } from "./characters";
-import { V, bake, ball, box, cyl, link, mesh, paint } from "./bake";
+import { V, bake, ball, cyl, link, mesh, paint } from "./bake";
 import type { Vec } from "./bake";
 import { GOLD } from "./wear";
+import { addCarried } from "./hold";
 
 // People. They have the same poses and faces as the robots and are as tall, so every camera and
 // piece of furniture fits both, but nothing of the body is shared: people have shoulders, necks,
@@ -18,7 +20,7 @@ const TROUSERS = "#2a2a33";
 const SHOES = "#2b221d";
 const TAU = Math.PI * 2;
 
-export type HairStyle = "bun" | "curls";
+export type HairStyle = "bun" | "short";
 export interface Person {
   skin: string;
   hair: string;
@@ -200,15 +202,17 @@ function shell(on: Solid, line: Line, thick: (angle: number, y: number, groove: 
     const i = Math.round(v * (rows + 1)), angle = u * TAU, from = edge(u);
     if (i === 0) return on.point(angle, from, -0.03); // tucked into the head, so the edge looks thick
     const k = (i - 1) / rows, y = from + (top - from) * Math.sin((k * Math.PI) / 2);
-    const g = thick(angle, y, 1 - k ** 3) * Math.min(1, 0.3 + k * 3.5);
-    const q = on.point(angle, y, g);
-    q[1] += g * Math.max(0, (y - 0.12) / 0.25) ** 2;
+    const meet = Math.max(0, (y - 0.3) / (top - 0.3)) ** 2; // the same height all around where it meets on top
+    const g = (thick(angle, y, 1 - k ** 3) * (1 - meet) + thick(Math.PI / 2, top, 0) * meet) * Math.min(1, 0.3 + k * 3.5);
+    const over = Math.min(1, Math.max(0, (y - 0.12) / (top - 0.12))); // from beside the head to on top of it
+    const q = on.point(angle, y, g * Math.sqrt(1 - over ** 2));
+    q[1] += g * over;
     return q;
   }, p, H, true);
 }
 
 function hair(p: Person, s: Solid, H: Group) {
-  const c = paint(p.hair, 0.66), dark = paint(shade(p.hair, 0.8), 0.7);
+  const c = paint(p.hair, p.style === "short" ? 0.85 : 0.66), dark = paint(shade(p.hair, 0.8), 0.7);
   switch (p.style) {
     case "bun": {
       // Combed back smooth, with the strands showing as shallow grooves.
@@ -219,19 +223,16 @@ function hair(p: Person, s: Solid, H: Group) {
       tie.rotation.x = Math.PI / 2 - 0.35;
       break;
     }
-    case "curls": {
-      const line: Line = [[0, 0.205], [40, 0.185], [62, 0.08], [80, 0.05], [100, -0.02], [125, -0.15], [180, -0.24]];
-      shell(s, line, () => 0.07, c, H);
-      // Loose curls all over, on a spiral so they're even without lining up.
-      const n = 82;
-      for (let i = 0; i < n; i++) {
-        const y = 0.43 - (i / n) * 0.65, a = i * 2.39996, deg = Math.abs(((a * 180) / Math.PI + 180) % 360 - 180);
-        const k = line.findIndex((q) => q[0] >= deg), low = k < 1 ? line[0][1] : line[k][1];
-        if (y < low + 0.06) continue;
-        const [x, , z] = s.point(a, Math.min(y, 0.366), 0.055), r = 0.088 + 0.022 * Math.sin(i * 5.1);
-        const o = ball(r, i % 3 ? c : dark, [x, y + 0.04, z], H, [1, 0.86, 1], 14);
-        o.rotation.set(i, i * 2, 0);
-      }
+    case "short": {
+      // Short at the back and sides, longer on top, and combed over from a side part.
+      const PART = -0.7, bump = (x: number, wide: number) => Math.exp(-((x / wide) ** 2));
+      shell(s, [[0, 0.225], [28, 0.215], [46, 0.17], [58, 0.1], [68, 0.05], [76, -0.07], [83, -0.08], [91, 0.02], [106, 0.0], [122, -0.13], [150, -0.21], [180, -0.22]],
+        (a, y, groove) => {
+          const t = a > Math.PI ? a - TAU : a, k = Math.min(1, Math.max(0, (y - 0.13) / 0.2)), top = k * k * (3 - 2 * k);
+          const swept = Math.max(0, Math.cos(t - 0.3)) ** 2; // lifted off the forehead, more on the long side
+          const strands = 0.007 * groove * Math.cos(t * 16 + y * 22) * (0.4 + top); // combed across
+          return 0.024 + top * (0.045 + 0.05 * swept) + 0.022 * swept * bump(y - 0.25, 0.06) - 0.035 * bump(t - PART, 0.1) * top + strands;
+        }, c, H, 28, 160);
       break;
     }
   }
@@ -354,7 +355,7 @@ export function humanBody(c: Character): THREE.Group {
 
 // ---- Arms ----
 
-type HandShape = "open" | "flat" | "relaxed" | "fist" | "point";
+type HandShape = "open" | "flat" | "relaxed" | "grip" | "pinch" | "point";
 interface ArmPose {
   wrist: Vec; // for the arm on the +x side; the other one is mirrored
   elbow: Vec; // which way the elbow sticks out
@@ -365,8 +366,13 @@ interface ArmPose {
 const DESK: ArmPose = { wrist: [0.36, 0.56, 0.48], elbow: [0.9, -0.3, -0.8], fingers: [-0.18, -0.22, 1], palm: [0, -1, -0.2], hand: "flat" };
 const HANG: ArmPose = { wrist: [0.49, 0.29, 0.08], elbow: [0.35, 0, -1], fingers: [-0.02, -1, 0.14], palm: [-1, 0, 0], hand: "relaxed" };
 const GESTURE: ArmPose = { wrist: [0.47, 0.92, 0.36], elbow: [0.5, -0.8, -0.5], fingers: [0.18, 0.22, 1], palm: [-0.35, 1, -0.1], hand: "open" };
-const CLASP: ArmPose = { wrist: [0.27, 0.74, 0.35], elbow: [0.9, -0.5, -0.6], fingers: [-0.9, 0.12, 0.25], palm: [0, 0, -1], hand: "relaxed" };
 const POINT: ArmPose = { wrist: [1.2, 1.3, 0.68], elbow: [0.2, -1, -0.2], fingers: [0.8, 0.12, 0.6], palm: [0, -1, 0], hand: "point" };
+
+// Holding a bar, such as a briefcase's handle, that runs across the palm.
+const CARRY: ArmPose = { wrist: [0.575, 0.28, 0.05], elbow: [0.5, 0, -1], fingers: [0, -1, 0], palm: [-0.35, 0, -1], hand: "grip" };
+const CARRY_FLAT: ArmPose = { ...CARRY, hand: "pinch" };
+const BAR: Vec = [0, 0.172, 0.05]; // where the bar is, in the hand's own directions
+const FLAT: Vec = [0, 0.085, 0.052]; // and the edge of something flat, between the fingers and the thumb
 
 // The arm that points or gestures, and the other one.
 const POSES: Partial<Record<Pose, [working: ArmPose, other: ArmPose]>> = {
@@ -380,8 +386,8 @@ const UPPER = 0.49, FORE = 0.46;
 
 export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolean): THREE.Group {
   const p = c.person!, [working, other] = POSES[pose] ?? POSES.desk!;
-  const carries = s < 0 && c.prop === "folder" && (pose === "stand" || pose === "hang"); // the folder, against the chest
-  const a = carries ? CLASP : (pose === "point" && pointsLeft ? s < 0 : s > 0) ? working : other;
+  const carried = carriedIn(c, pose, s);
+  const a = carried ? (carried === "folder" ? CARRY_FLAT : CARRY) : (pose === "point" && pointsLeft ? s < 0 : s > 0) ? working : other;
   const side = ([x, y, z]: Vec) => V(x * s, y, z);
   const S = V(s * (0.375 * p.shoulders - 0.035), 1.135, -0.01);
   // Work out the elbow from the lengths of the arm, so it's the same arm in every pose.
@@ -396,7 +402,6 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   arm.position.copy(S).negate();
   g.add(arm);
   if (p.rolledSleeves) {
-    limb(S, E, W, [0.06, 0.079, 0.042], skin, arm);
     limb(S, E, W, [0.126, 0.106, 0.098], cloth, arm, 0.13, 0.66);
     // Turned back once, with the shirt showing under the fold.
     ring(E, W, 0.3, [[-0.055, 0.1, 0.1, 0], [-0.045, 0.111, 0.111, 0], [0.045, 0.109, 0.109, 0], [0.055, 0.098, 0.098, 0]], c.lapel!, arm);
@@ -406,18 +411,13 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
     limb(S, E, end, [0.126, 0.106, 0.088], cloth, arm);
     ring(E, W, 0.965, [[-0.03, 0.074, 0.074, 0], [0.03, 0.074, 0.074, 0]], SHIRT, arm);
   }
-  // The wrist bends from the forearm into the palm, with no edge between them.
-  limb(E.clone().lerp(W, 0.74), W, W.clone().addScaledVector(side(a.fingers).normalize(), 0.065), [0.0535, 0.05, 0.027], skin, arm, 0.055);
-  // With the arms down, the outer hand is closed around the briefcase.
-  const grips = pose === "hang" && s > 0 && c.prop !== "folder";
-  hand(W, side(a.fingers), side(a.palm), s, grips ? "fist" : a.hand, skin, arm);
-  if (carries) {
-    const f = new THREE.Group();
-    f.position.set(-0.13, 0.8, 0.28);
-    f.rotation.set(-0.06, 0, 0.1);
-    arm.add(f);
-    box(0.46, 0.6, 0.035, "#c9a25c", [0, 0, 0], f, 0.012);
-    box(0.43, 0.58, 0.02, SHIRT, [0.02, 0.02, -0.02], f, 0.006);
+  const h = hand(E, W, p.rolledSleeves ? 0.2 : 0.8, p.rolledSleeves ? 0.074 : 0.054, side(a.fingers), side(a.palm), s, a.hand, skin, arm);
+  if (carried) {
+    const held = new THREE.Group();
+    held.position.set(...(carried === "folder" ? FLAT : BAR));
+    held.rotation.x = Math.PI; // the hand points down and its palm faces back
+    h.add(held);
+    addCarried(carried, held);
   }
   const baked = bake(g);
   baked.position.copy(S);
@@ -433,28 +433,71 @@ function ring(elbow: THREE.Vector3, wrist: THREE.Vector3, t: number, shape: Ring
   new Solid(shape, 2).build(p, g, 8, 28);
 }
 
-// A palm, four fingers and a thumb. It starts at the wrist and reaches out along `fingers`.
-function hand(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, s: -1 | 1, shape: HandShape, skin: Paint, parent: Group) {
-  const h = new THREE.Group(), y = fingers.clone().normalize();
-  const z = palm.clone().addScaledVector(y, -palm.dot(y)).normalize(), x = y.clone().cross(z);
+// The bare forearm, the palm, four fingers and a thumb. The forearm and the palm are one surface, so
+// the wrist has no seam. It starts `from` of the way from the elbow to the wrist, `thick` around.
+function hand(elbow: THREE.Vector3, wrist: THREE.Vector3, from: number, thick: number, fingers: THREE.Vector3, palm: THREE.Vector3, s: -1 | 1, shape: HandShape, skin: Paint, parent: Group) {
+  const y = fingers.clone().normalize(), z = palm.clone().addScaledVector(y, -palm.dot(y)).normalize(), x = y.clone().cross(z);
+  const start = elbow.clone().lerp(wrist, from), back = start.distanceTo(wrist), turn = 0.06, end = 0.184;
+  const into = wrist.clone().lerp(start, turn / back), out = wrist.clone().addScaledVector(y, turn);
+  const bend = new THREE.QuadraticBezierCurve3(into, wrist, out), fore = wrist.clone().sub(start).normalize();
+  // Half the width and half the thickness, by the distance past the wrist.
+  const outline = new Solid([
+    [-back, thick, thick, 0], [-turn, 0.05, 0.045, 0], [0, 0.052, 0.041, 0], [turn, 0.067, 0.041, 0],
+    [0.1, 0.077, 0.036, 0], [0.135, 0.079, 0.029, 0], [0.16, 0.076, 0.021, 0], [0.175, 0.07, 0.015, 0], [end, 0.055, 0.008, 0],
+  ]);
+  grid(34, 28, (v, u) => {
+    const d = -back + (back + end) * v, k = (d + turn) / (2 * turn);
+    const c = k <= 0 ? wrist.clone().addScaledVector(fore, d) : k >= 1 ? wrist.clone().addScaledVector(y, d) : bend.getPoint(k);
+    const way = k <= 0 ? fore : k >= 1 ? y : bend.getTangent(k);
+    const wide = x.clone().addScaledVector(way, -x.dot(way)).normalize(), deep = wide.clone().cross(way);
+    const [, w, t] = outline.at(d);
+    // Round at the wrist, and squarer across the knuckles, so the outer fingers grow out of it.
+    const e = 1 - 0.3 * Math.min(1, Math.max(0, d / 0.12)), q = Math.sin(u * TAU), o = Math.cos(u * TAU);
+    c.addScaledVector(wide, Math.sign(q) * Math.abs(q) ** e * w).addScaledVector(deep, Math.sign(o) * Math.abs(o) ** e * t);
+    return [c.x, c.y, c.z];
+  }, skin, parent, true);
+
+  const h = new THREE.Group(), thumb = -s; // the side the thumb is on
   h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   h.position.copy(wrist);
   parent.add(h);
-  new Solid([[-0.02, 0.046, 0.04, 0], [0.005, 0.055, 0.045, 0], [0.06, 0.069, 0.039, 0], [0.13, 0.077, 0.034, 0], [0.165, 0.07, 0.027, 0], [0.175, 0.05, 0.015, 0]]).build(skin, h, 14, 24);
-  const curl = { open: 0.16, flat: 0.04, relaxed: 0.24, fist: 1.5, point: 1.55 }[shape];
-  const thumb = -s; // the side the thumb is on
+  const curl = { open: 0.16, flat: 0.04, relaxed: 0.24, pinch: 0.05, grip: 0, point: 0 }[shape], closed = shape === "grip" || shape === "point";
   for (let i = 0; i < 4; i++) {
-    const bend = shape === "point" && i === 0 ? 0 : curl + i * 0.04, fan = shape === "open" ? (1.5 - i) * 0.07 : (1.5 - i) * 0.02;
-    const L = [0.072, 0.08, 0.074, 0.058][i], r = 0.0215;
-    const a = V(thumb * (0.056 - i * 0.0375), 0.15, 0);
-    const b = a.clone().add(V(thumb * fan * L, Math.cos(bend) * L, Math.sin(bend) * L));
-    const e = b.clone().add(V(thumb * fan * L, Math.cos(bend * 1.8) * L, Math.sin(bend * 1.8) * L));
-    link(a, b, r, skin, h, 10);
-    link(b, e, r * 0.95, skin, h, 10);
+    const at = thumb * (0.056 - i * 0.0375), L = [0.072, 0.08, 0.074, 0.058][i];
+    if (closed && !(shape === "point" && i === 0)) {
+      // Wrapped around a bar, or closed into the palm.
+      const r = shape === "grip" ? 0.043 : 0.03, [, by, bz] = BAR;
+      const around = [0, 45, 90, 135, 180, 215].map((deg) => {
+        const a = (deg * Math.PI) / 180;
+        return V(at, by + r * Math.sin(a), bz - 0.043 + r - r * Math.cos(a));
+      });
+      strand([V(at * 0.7, 0.06, 0.004), V(at * 0.96, 0.12, 0.001), ...around], 0.0265, 0.0185, V(1, 0, 0), skin, h);
+      continue;
+    }
+    const a = closed ? 0.02 : curl + i * 0.04, fan = thumb * (closed ? 0 : 1.5 - i) * (shape === "open" ? 0.07 : 0.02);
+    const pts = [V(at * 0.7, 0.06, 0), V(at * 0.95, 0.12, 0), V(at, 0.15, 0)];
+    for (const [k, len] of [[1, 1], [1.8, 0.55], [2.4, 0.45]]) pts.push(pts[pts.length - 1].clone().add(V(fan * L, Math.cos(a * k) * L * len, Math.sin(a * k) * L * len)));
+    strand(pts, 0.0275, 0.017, V(1, 0, 0), skin, h);
   }
-  const t0 = V(thumb * 0.055, 0.045, 0.012), folded = shape === "fist" || shape === "point";
-  const t1 = folded ? V(thumb * 0.075, 0.12, 0.05) : V(thumb * 0.115, 0.115, 0.03);
-  const t2 = folded ? V(thumb * 0.015, 0.155, 0.085) : V(thumb * (shape === "open" ? 0.15 : 0.12), 0.18, 0.035);
-  link(t0, t1, 0.028, skin, h, 10);
-  link(t1, t2, 0.024, skin, h, 10);
+  const t = thumb, tip = shape === "open" ? 0.15 : 0.122;
+  strand(shape === "pinch"
+    ? [V(t * 0.03, 0.005, 0.006), V(t * 0.058, 0.04, 0.045), V(t * 0.055, 0.09, 0.088), V(t * 0.04, 0.15, 0.09)]
+    : closed
+    ? [V(t * 0.035, 0.02, 0.008), V(t * 0.064, 0.07, 0.035), V(t * 0.058, 0.115, 0.078), V(t * 0.028, 0.142, 0.106 - (shape === "point" ? 0.024 : 0)), V(t * -0.008, 0.152, 0.112 - (shape === "point" ? 0.024 : 0))]
+    : [V(t * 0.03, 0.01, 0.006), V(t * 0.07, 0.06, 0.016), V(t * 0.105, 0.115, 0.028), V(t * tip, 0.178, 0.034)],
+  0.03, 0.021, V(0, 0, 1), skin, h);
+  return h;
+}
+
+// A finger: a tapering tube with a round tip. `side` is any direction it doesn't point in.
+function strand(pts: THREE.Vector3[], from: number, to: number, side: THREE.Vector3, p: Paint, parent: Group) {
+  const curve = new THREE.CatmullRomCurve3(pts), tip = to / curve.getLength(), rows = 20, cap = 6;
+  grid(rows, 12, (v, u) => {
+    const i = Math.round(v * rows), n = rows - cap, q = i <= n ? 0 : (i - n) / cap;
+    const k = i <= n ? (1 - tip) * (i / n) : 1 - tip + tip * Math.sin((q * Math.PI) / 2);
+    const c = curve.getPointAt(k), way = curve.getTangentAt(k), r = (from + (to - from) * k) * Math.cos((q * Math.PI) / 2);
+    const x = side.clone().addScaledVector(way, -side.dot(way)).normalize(), z = x.clone().cross(way);
+    c.addScaledVector(x, Math.sin(u * TAU) * r).addScaledVector(z, Math.cos(u * TAU) * r);
+    return [c.x, c.y, c.z];
+  }, p, parent, true);
 }

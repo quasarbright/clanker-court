@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Character, Face, FaceName, Pose, Tweak } from "./characters";
-import { FACES, HEADS, randomTweak } from "./characters";
+import { FACES, HEADS, carriedIn, randomTweak } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
 import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrowAt, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth, humanMouthAt } from "./human";
-import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
+import { BELL, GOLD, GUNMETAL, addExtra, addHat, addWornProp, isWorn } from "./wear";
+import { addCarriedByRobot, addHeldProp } from "./hold";
 
 const DARK = "#22222a";
 const PLATE = "#f6f2ea";
@@ -29,6 +30,7 @@ export interface RobotOptions {
   seated?: boolean; // knees bent, on a chair as high as the shins
   arms?: boolean;
   pointsLeft?: boolean; // which arm points
+  outdoors?: boolean; // standing on the ground, so a mop or a cane reaches down to it instead of to the rail of the stand
 }
 
 export class Robot {
@@ -126,10 +128,6 @@ export class Robot {
   // Keep shadows off the face, such as a hat's: a dark face would make one witness look guilty.
   lightHead() {
     this.head.traverse((o) => { o.receiveShadow = false; });
-  }
-  // Where the middle of the hand on side `s` is with the arms down, for something carried in it.
-  grip(s: -1 | 1): Vec {
-    return this.c.person ? [s * 0.51, 0.87, 0.11] : [s * 0.69, 0.78, 0.12];
   }
   dispose() {
     dispose(this.root);
@@ -283,31 +281,25 @@ export class Robot {
     const sx = robe ? 0.52 : c.head === "small" ? 0.44 : 0.5, sy = 0.86, r = robe ? 0.17 : 0.125;
     const build = (s: -1 | 1) => {
       if (c.person) return humanArm(c, pose, s, !!this.opts.pointsLeft);
-      const g = new THREE.Group();
+      const g = new THREE.Group(), carried = carriedIn(c, pose, s);
       const [E, Hd] = (s < 0 ? [P[0], P[1]] : [P[2], P[3]]).map((p) => V(...p));
       const S = V(s * sx, sy, 0);
       const shoulder = new THREE.Group();
       shoulder.position.copy(S).negate();
       g.add(shoulder);
-      ball(r + 0.02, cloth, S.toArray(), shoulder);
-      link(S, E, r, cloth, shoulder);
+      ball(r + 0.02, cloth, S.toArray(), shoulder, undefined, 32);
+      link(S, E, r, cloth, shoulder, 32);
       const mid = E.clone().lerp(Hd, 0.72);
-      link(E, mid, r * 0.95, cloth, shoulder);
-      if (c.outfit === "suit") link(E.clone().lerp(Hd, 0.74), E.clone().lerp(Hd, 0.8), r * 0.86, "#fbf8f0", shoulder);
+      link(E, mid, r * 0.95, cloth, shoulder, 32);
+      if (c.outfit === "suit") link(E.clone().lerp(Hd, 0.74), E.clone().lerp(Hd, 0.8), r * 0.86, "#fbf8f0", shoulder, 32);
       link(mid, Hd, 0.07, skin, shoulder);
-      ball(0.135, skin, Hd.toArray(), shoulder);
+      ball(0.135, skin, Hd.toArray(), shoulder, undefined, 32);
       const dir = Hd.clone().sub(E).normalize();
       if (pose === "point" && left === s < 0) link(Hd, Hd.clone().addScaledVector(dir, 0.27), 0.05, skin, shoulder);
+      else if (s > 0 && c.prop && c.prop !== "folder" && (pose === "hold" || pose === "gavel") && !isWorn(c.prop)) {
+        addHeldProp(c.prop, [Hd.x, Hd.y, Hd.z], skin, s, this.opts.outdoors ? 0.02 - LEG : 0.42, shoulder);
+      } else if (carried) addCarriedByRobot(carried, [Hd.x, Hd.y, Hd.z], skin, s, shoulder);
       else ball(0.06, skin, [Hd.x - s * 0.09, Hd.y + 0.08, Hd.z + 0.05], shoulder, undefined, 12);
-      if (s > 0 && c.prop && (pose === "hold" || pose === "gavel") && !isWorn(c.prop)) addHeldProp(c.prop, Hd.x, Hd.y, Hd.z, shoulder);
-      if (s > 0 && pose === "hold" && isGripped(c.prop)) {
-        for (const a of [-0.055, 0.045]) {
-          tube([[Hd.x + 0.1, Hd.y + a, Hd.z + 0.06], [Hd.x + 0.07, Hd.y + a, Hd.z + 0.19], [Hd.x - 0.04, Hd.y + a, Hd.z + 0.21], [Hd.x - 0.09, Hd.y + a, Hd.z + 0.12]], 0.042, skin, shoulder, 10);
-        }
-      }
-      if (s < 0 && c.prop === "folder" && pose === "stand") {
-        addHeldProp("folder", Hd.x, Hd.y, Hd.z, shoulder);
-      }
       const arm = bake(g);
       arm.position.copy(S);
       return arm;
