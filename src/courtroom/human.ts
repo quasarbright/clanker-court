@@ -8,6 +8,8 @@ import { GOLD } from "./wear";
 // piece of furniture fits both, but nothing of the body is shared: people have shoulders, necks,
 // noses, hair and fingers. robot.ts calls these builders for any character with a `person`.
 // Heights are measured from the hips, like the robots'. The floor is at -LEG.
+// They're drawn a little larger than measured, because next to a robot's big head they look small.
+export const HUMAN_SCALE = 1.09;
 
 const LEG = 0.62;
 const INK = "#17171d";
@@ -16,7 +18,7 @@ const TROUSERS = "#2a2a33";
 const SHOES = "#2b221d";
 const TAU = Math.PI * 2;
 
-export type HairStyle = "bun" | "curls" | "bob" | "crop" | "ponytail" | "swept";
+export type HairStyle = "bun" | "curls";
 export interface Person {
   skin: string;
   hair: string;
@@ -26,8 +28,6 @@ export interface Person {
   jaw: number; // how square the jaw is
   shoulders: number;
   waist: number;
-  beard?: boolean;
-  glasses?: boolean;
   lashes?: boolean;
   rolledSleeves?: boolean;
 }
@@ -178,17 +178,6 @@ export function humanHead(p: Person): THREE.Group {
     const [x] = s.point(Math.PI / 2, -0.03);
     const ear = ball(1, skin, [a * (x + 0.012), -0.035, -0.02], H, [0.032, 0.085, 0.058], 16);
     ear.rotation.set(-0.12, a * 0.35, a * -0.12);
-    ball(1, paint(shade(p.skin, 0.82), 0.7), [a * (x + 0.034), -0.03, -0.004], H, [0.012, 0.045, 0.028], 12);
-  }
-  if (p.beard) beard(p, s, H);
-  if (p.glasses) {
-    for (const a of [-1, 1]) {
-      const x = a * 0.115 * p.face, z = s.front(x, EYE_Y) + 0.045;
-      const rim = mesh(new THREE.TorusGeometry(0.082, 0.011, 8, 28), "#2b2b33", [x, EYE_Y, z], H);
-      rim.rotation.y = a * 0.22;
-      link(V(a * 0.19 * p.face, EYE_Y + 0.02, z - 0.02), V(a * 0.292 * p.face, EYE_Y + 0.02, 0), 0.009, "#2b2b33", H, 8);
-    }
-    link(V(-0.036, EYE_Y + 0.015, nose + 0.03), V(0.036, EYE_Y + 0.015, nose + 0.03), 0.01, "#2b2b33", H, 8);
   }
   hair(p, s, H);
   return H;
@@ -197,15 +186,13 @@ export function humanHead(p: Person): THREE.Group {
 const shade = (color: string, by: number) => `#${new THREE.Color(color).multiplyScalar(by).getHexString()}`;
 
 // Hair that lies on the head: it grows from the hairline, given as [degrees from the front, height],
-// up to the crown. `side` is for a hairline that differs left and right.
+// up to the crown.
 type Line = [degrees: number, y: number][];
 function shell(on: Solid, line: Line, thick: (angle: number, y: number, groove: number) => number, p: Paint, H: Group, rows = 16, cols = 72) {
   const edge = (u: number) => {
-    let a = u * 360;
-    if (a > 180) a -= 360;
-    const full = line[0][0] < 0 ? line : [...[...line].reverse().map(([d, y]) => [-d, y] as [number, number]), ...line];
-    const i = Math.max(1, full.findIndex((q) => q[0] >= a)), [x0, y0] = full[i - 1], [x1, y1] = full[i];
-    const t = x1 === x0 ? 0 : (a - x0) / (x1 - x0), k = t * t * (3 - 2 * t);
+    const a = u > 0.5 ? 360 - u * 360 : u * 360; // the same on both sides
+    const i = Math.max(1, line.findIndex((q) => q[0] >= a)), [x0, y0] = line[i - 1], [x1, y1] = line[i];
+    const t = (a - x0) / (x1 - x0), k = t * t * (3 - 2 * t);
     return y0 + (y1 - y0) * k;
   };
   const top = 0.368;
@@ -247,59 +234,6 @@ function hair(p: Person, s: Solid, H: Group) {
       }
       break;
     }
-    case "bob": {
-      const long = new Solid([[-0.42, 0.33 * p.face, 0.27, -0.06], [-0.3, 0.345 * p.face, 0.31, -0.04], [-0.05, 0.315 * p.face, 0.32, -0.02],
-        [0.1, 0.3 * p.face, 0.32, -0.015], [0.22, 0.275 * p.face, 0.3, -0.02], [0.32, 0.185 * p.face, 0.205, -0.03], [0.365, 0.06, 0.07, -0.03], [0.37, 0.004, 0.004, -0.03]]);
-      shell(long, [[0, 0.12], [38, 0.1], [50, 0.02], [58, -0.36], [75, -0.4], [120, -0.41], [180, -0.42]],
-        (a, _, groove) => 0.05 + 0.005 * groove * Math.cos(a * 20), c, H, 22, 120);
-      break;
-    }
-    case "crop":
-      shell(s, [[0, 0.215], [38, 0.205], [52, 0.13], [66, 0.06], [82, 0.0], [100, -0.03], [130, -0.16], [180, -0.2]], (_, y) => 0.012 + 0.035 * Math.max(0, y / 0.37), c, H);
-      break;
-    case "ponytail": {
-      shell(s, [[0, 0.27], [22, 0.2], [46, 0.125], [66, 0.03], [80, -0.02], [96, -0.03], [120, -0.14], [180, -0.22]], (a, _, groove) => 0.045 + 0.006 * groove * Math.cos(a * 20) - 0.022 * Math.exp(-((a / 0.09) ** 2)) - 0.022 * Math.exp(-(((a - TAU) / 0.09) ** 2)), c, H, 18, 120);
-      // A loose lock in front of each ear.
-      for (const a of [-1, 1]) {
-        const lock = [[68, 0.1], [77, -0.06], [66, -0.2]].map(([d, y]) => V(...s.point((a * d * Math.PI) / 180, y, 0.004)));
-        limb(lock[0], lock[1], lock[2], [0.034, 0.028, 0.01], c, H, 0.06);
-      }
-      const tail = new THREE.CatmullRomCurve3([V(0, 0.14, -0.3), V(0.02, 0.17, -0.45), V(0.05, 0.0, -0.56), V(0.03, -0.22, -0.52), V(0.06, -0.42, -0.56)]);
-      const rows = 22, cols = 24, f = tail.computeFrenetFrames(rows);
-      grid(rows, cols, (v, u) => {
-        const i = Math.round(v * rows), q = tail.getPointAt(v), a = u * TAU;
-        const r = (0.05 + 0.1 * Math.sin(Math.min(1, v * 1.9) * Math.PI * 0.5)) * (1 - v ** 4 * 0.85) * (1 + 0.05 * Math.cos(a * 6));
-        q.addScaledVector(f.normals[i], Math.cos(a) * r).addScaledVector(f.binormals[i], Math.sin(a) * r);
-        return [q.x, q.y, q.z];
-      }, c, H, true);
-      mesh(new THREE.TorusGeometry(0.055, 0.024, 8, 20), dark, [0, 0.155, -0.37], H).rotation.x = 0.2;
-      break;
-    }
-    case "swept": {
-      // Parted on one side and combed over, with the height at the front.
-      const line: Line = [[-180, -0.2], [-130, -0.14], [-100, 0], [-82, 0.02], [-64, 0.08], [-40, 0.2], [0, 0.2], [30, 0.16], [52, 0.11], [66, 0.05], [82, 0.0], [100, -0.02], [130, -0.15], [180, -0.2]];
-      shell(s, line, (a, y, groove) => {
-        const front = Math.max(0, Math.cos(a - 0.3)) * Math.max(0, y / 0.3);
-        return 0.035 + 0.08 * front + 0.006 * groove * Math.cos(a * 14 + y * 18);
-      }, c, H, 22, 120);
-      break;
-    }
-  }
-}
-
-function beard(p: Person, s: Solid, H: Group) {
-  const c = paint(p.hair, 0.8);
-  // Around the jaw from ear to ear, leaving the mouth clear.
-  grid(12, 48, (v, u) => {
-    const a = (u - 0.5) * Math.PI * 1.04, side = Math.abs(a) / (Math.PI / 2);
-    const top = side < 0.36 ? -0.255 : -0.255 + 0.235 * ((side - 0.36) / 0.64) ** 0.8, low = -0.369 + 0.13 * side ** 3;
-    const k = Math.min(1, Math.max(0, (v * 12 - 1) / 10)), rim = v === 0 || v === 1;
-    return s.point(a, low + (top - low) * k, rim ? -0.02 : 0.022 - 0.012 * k);
-  }, c, H);
-  for (const a of [-1, 1]) {
-    const pts: Vec[] = [[0.012 * a, -0.142, 0], [0.06 * a, -0.15, 0], [0.105 * a, -0.19, 0]];
-    link(V(pts[0][0], pts[0][1], s.front(...(pts[0].slice(0, 2) as [number, number]))), V(pts[1][0], pts[1][1], s.front(pts[1][0], pts[1][1])), 0.017, c, H, 8);
-    link(V(pts[1][0], pts[1][1], s.front(pts[1][0], pts[1][1])), V(pts[2][0], pts[2][1], s.front(pts[2][0], pts[2][1])), 0.015, c, H, 8);
   }
 }
 
@@ -308,15 +242,20 @@ function beard(p: Person, s: Solid, H: Group) {
 export const humanEyeY = EYE_Y;
 
 export function humanEyes(g: Group, p: Person, size: number) {
-  const s = skull(p), ex = 0.115 * p.face, w = 0.041 * size, h = 0.064 * size;
+  const s = skull(p), ex = 0.115 * p.face, w = 0.043 * size, h = 0.064 * size;
+  // An oval lying on the face and following its curve, so it never sticks out from the side.
+  const oval = (cx: number, cy: number, rx: number, ry: number, lift: number, bulge: number, c: Paint) =>
+    grid(7, 24, (v, u) => {
+      const k = 1 - v, x = cx - Math.sin(u * TAU) * rx * k, y = cy + Math.cos(u * TAU) * ry * k;
+      return [x, y, s.front(x, EYE_Y + y) + (v === 0 ? -0.012 : lift + bulge * Math.sqrt(1 - k * k))];
+    }, c, g, true);
   for (const a of [-1, 1]) {
-    const eye = new THREE.Group();
-    eye.position.set(a * ex, 0, s.front(ex, EYE_Y) + 0.001);
-    eye.rotation.y = a * 0.24;
-    g.add(eye);
-    ball(1, paint(INK, 0.25), [0, 0, 0], eye, [w, h, 0.022]);
-    ball(1, paint("#ffffff", 1, 0, 1), [w * 0.32, h * 0.4, 0.02], eye, [w * 0.32, h * 0.28, 0.008], 12);
-    if (p.lashes) link(V(a * w * 0.72, h * 0.72, 0.004), V(a * (w * 0.8 + 0.016), h * 0.8 + 0.006, -0.004), 0.0075, INK, eye, 8);
+    oval(a * ex, 0, w, h, 0.002, 0.009, paint(INK, 0.25));
+    oval(a * ex + w * 0.3, h * 0.38, w * 0.32, h * 0.27, 0.0125, 0.002, paint("#ffffff", 1, 0, 1));
+    if (p.lashes) {
+      const at = (x: number, y: number) => V(x, y, s.front(x, EYE_Y + y) + 0.004);
+      link(at(a * (ex + w * 0.72), h * 0.72), at(a * (ex + w * 0.8 + 0.016), h * 0.8 + 0.006), 0.0075, INK, g, 8);
+    }
   }
 }
 export function humanBrows(g: Group, p: Person, f: Face) {
@@ -342,7 +281,7 @@ export function humanMouth(g: Group, p: Person, mouth: Face["mouth"]) {
   const hole = (w: number, up: number, down: number, dy: number, c: Paint, lift: number, square = 2) => {
     const rows: Row[] = [];
     for (let i = 0; i <= 10; i++) {
-      const t = -1 + i / 5, half = Math.max(0.002, w * (1 - Math.abs(t) ** square) ** (1 / square));
+      const t = Math.sin(((i / 5 - 1) * Math.PI) / 2), half = Math.max(0.002, w * (1 - Math.abs(t) ** square) ** (1 / square));
       rows.push([y + dy + (t > 0 ? t * up : t * down), -half, half]);
     }
     patch(s, rows, lift, c, g);
@@ -390,13 +329,14 @@ export function humanBody(c: Character): THREE.Group {
   // The shirt collar stands up around the neck and folds down in front.
   cyl(0.122, 0.128, 0.11, SHIRT, [0, 1.395, -0.01], b, 28);
   patch(t, [[1.355, -0.12, 0.12], [1.2, -0.105, 0.105], [0.78, -0.006, 0.006]], 0.004, SHIRT, b);
+  ball(1, SHIRT, [0, 1.342, 0.055], b, [0.105, 0.03, 0.084]); // fills in between the shirt and the collar
   const loose = c.looseTie ? 0.045 : 0, lean = c.looseTie ? 0.012 : 0;
   patch(t, [[1.375 - loose, -0.034 + lean, 0.034 + lean], [1.32 - loose, -0.022 + lean, 0.022 + lean]], 0.036, c.tie!, b);
   patch(t, [[1.32 - loose, -0.02 + lean, 0.02 + lean], [0.92, -0.046, 0.046], [0.78, -0.01, 0.01]], 0.013, c.tie!, b);
   for (const s of [-1, 1]) {
     // Collar points, then the lapel with its notch, then the pocket.
     patch(t, mirrored([[1.41, 0.05, 0.135], [1.33, 0.03, 0.15], [1.255, 0.085, 0.1]], s), 0.03, SHIRT, b);
-    patch(t, mirrored([[1.36, 0.125, 0.19], [1.21, 0.098, 0.2], [1.175, 0.092, 0.16], [1.15, 0.087, 0.215], [1.0, 0.052, 0.17], [0.72, -0.012, 0.03]], s), 0.028, lapel, b);
+    patch(t, mirrored([[1.335, 0.115, 0.17], [1.21, 0.098, 0.2], [1.175, 0.092, 0.16], [1.15, 0.087, 0.215], [1.0, 0.052, 0.17], [0.72, -0.012, 0.03]], s), 0.028, lapel, b);
     patch(t, mirrored([[0.47, 0.15, 0.27], [0.43, 0.15, 0.27]], s), 0.012, lapel, b);
   }
   patch(t, [[0.74, 0.001, 0.009], [0.45, 0.002, 0.012], [0.22, 0.02, 0.034]], 0.004, lapel, b);
@@ -414,11 +354,11 @@ interface ArmPose {
   palm: Vec; // which way the palm faces
   hand: HandShape;
 }
-const DESK: ArmPose = { wrist: [0.36, 0.64, 0.5], elbow: [0.9, -0.3, -0.8], fingers: [-0.18, -0.22, 1], palm: [0, -1, -0.2], hand: "flat" };
+const DESK: ArmPose = { wrist: [0.36, 0.56, 0.48], elbow: [0.9, -0.3, -0.8], fingers: [-0.18, -0.22, 1], palm: [0, -1, -0.2], hand: "flat" };
 const HANG: ArmPose = { wrist: [0.49, 0.29, 0.08], elbow: [0.35, 0, -1], fingers: [-0.02, -1, 0.14], palm: [-1, 0, 0], hand: "relaxed" };
-const GESTURE: ArmPose = { wrist: [0.52, 0.86, 0.5], elbow: [0.5, -0.8, -0.5], fingers: [0.18, 0.22, 1], palm: [-0.35, 1, -0.1], hand: "open" };
+const GESTURE: ArmPose = { wrist: [0.5, 0.9, 0.43], elbow: [0.5, -0.8, -0.5], fingers: [0.18, 0.22, 1], palm: [-0.35, 1, -0.1], hand: "open" };
 const CLASP: ArmPose = { wrist: [0.27, 0.74, 0.35], elbow: [0.9, -0.5, -0.6], fingers: [-0.9, 0.12, 0.25], palm: [0, 0, -1], hand: "relaxed" };
-const POINT: ArmPose = { wrist: [1.02, 1.3, 0.58], elbow: [0.2, -1, -0.2], fingers: [0.8, 0.12, 0.6], palm: [0, -1, 0], hand: "point" };
+const POINT: ArmPose = { wrist: [1.2, 1.3, 0.68], elbow: [0.2, -1, -0.2], fingers: [0.8, 0.12, 0.6], palm: [0, -1, 0], hand: "point" };
 
 // The arm that points or gestures, and the other one.
 const POSES: Partial<Record<Pose, [working: ArmPose, other: ArmPose]>> = {
@@ -436,7 +376,7 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   const side = ([x, y, z]: Vec) => V(x * s, y, z);
   const S = V(s * (0.375 * p.shoulders - 0.035), 1.135, -0.01);
   // Work out the elbow from the lengths of the arm, so it's the same arm in every pose.
-  const W = side(a.wrist), reach = W.clone().sub(S), far = Math.min(reach.length(), (UPPER + FORE) * 0.985);
+  const W = side(a.wrist), reach = W.clone().sub(S), far = Math.min(reach.length(), (UPPER + FORE) * (a.hand === "point" ? 0.997 : 0.985));
   W.copy(S).addScaledVector(reach.normalize(), far);
   const along = (UPPER ** 2 - FORE ** 2 + far ** 2) / (2 * far);
   const out = side(a.elbow);
@@ -448,19 +388,16 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   g.add(arm);
   if (p.rolledSleeves) {
     limb(S, E, W, [0.06, 0.082, 0.057], skin, arm);
-    limb(S, E, W, [0.126, 0.108, 0.1], cloth, arm, 0.13, 0.62);
-    const cuff = E.clone().lerp(W, 0.2), end = E.clone().lerp(W, 0.32);
-    link(cuff, end, 0.117, SHIRT, arm, 18);
+    limb(S, E, W, [0.126, 0.106, 0.098], cloth, arm, 0.13, 0.66);
+    // Turned back once, with the shirt showing under the fold.
+    ring(E, W, 0.3, [[-0.055, 0.1, 0.1, 0], [-0.045, 0.111, 0.111, 0], [0.045, 0.109, 0.109, 0], [0.055, 0.098, 0.098, 0]], c.lapel!, arm);
+    ring(E, W, 0.43, [[-0.03, 0.094, 0.094, 0], [0.022, 0.092, 0.092, 0], [0.03, 0.084, 0.084, 0]], SHIRT, arm);
   } else {
     const end = E.clone().lerp(W, 0.94);
     limb(S, E, end, [0.126, 0.106, 0.088], cloth, arm);
-    const cuff = new THREE.Group();
-    cuff.position.copy(E).lerp(W, 0.965);
-    cuff.quaternion.setFromUnitVectors(V(0, 1, 0), W.clone().sub(E).normalize());
-    arm.add(cuff);
-    cyl(0.074, 0.074, 0.06, SHIRT, [0, 0, 0], cuff, 20);
+    ring(E, W, 0.965, [[-0.03, 0.074, 0.074, 0], [0.03, 0.074, 0.074, 0]], SHIRT, arm);
+    link(E.clone().lerp(W, 0.9), W, 0.055, skin, arm);
   }
-  link(E.clone().lerp(W, 0.9), W, 0.055, skin, arm);
   hand(W, side(a.fingers), side(a.palm), s, a.hand, skin, arm);
   if (carries) {
     const f = new THREE.Group();
@@ -475,6 +412,15 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   return baked;
 }
 
+// A band around the forearm, `t` of the way from the elbow to the wrist.
+function ring(elbow: THREE.Vector3, wrist: THREE.Vector3, t: number, shape: Ring[], p: Paint, parent: Group) {
+  const g = new THREE.Group();
+  g.position.copy(elbow).lerp(wrist, t);
+  g.quaternion.setFromUnitVectors(V(0, 1, 0), wrist.clone().sub(elbow).normalize());
+  parent.add(g);
+  new Solid(shape, 2).build(p, g, 8, 28);
+}
+
 // A palm, four fingers and a thumb. It starts at the wrist and reaches out along `fingers`.
 function hand(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, s: -1 | 1, shape: HandShape, skin: Paint, parent: Group) {
   const h = new THREE.Group(), y = fingers.clone().normalize();
@@ -482,15 +428,15 @@ function hand(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3,
   h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   h.position.copy(wrist);
   parent.add(h);
-  box(0.15, 0.165, 0.066, skin, [0, 0.085, 0], h, 0.032, 4);
-  const curl = { open: 0.16, flat: 0.04, relaxed: 0.5, fist: 1.5, point: 1.55 }[shape];
+  new Solid([[-0.05, 0.05, 0.05, 0], [0, 0.054, 0.047, 0], [0.06, 0.069, 0.039, 0], [0.13, 0.077, 0.034, 0], [0.165, 0.07, 0.027, 0], [0.175, 0.05, 0.015, 0]]).build(skin, h, 14, 24);
+  const curl = { open: 0.16, flat: 0.04, relaxed: 0.24, fist: 1.5, point: 1.55 }[shape];
   const thumb = -s; // the side the thumb is on
   for (let i = 0; i < 4; i++) {
-    const bend = shape === "point" && i === 0 ? 0 : curl + i * 0.05, fan = shape === "open" ? (1.5 - i) * 0.07 : (1.5 - i) * 0.02;
+    const bend = shape === "point" && i === 0 ? 0 : curl + i * 0.04, fan = shape === "open" ? (1.5 - i) * 0.07 : (1.5 - i) * 0.02;
     const L = [0.072, 0.08, 0.074, 0.058][i], r = 0.0215;
     const a = V(thumb * (0.056 - i * 0.0375), 0.15, 0);
     const b = a.clone().add(V(thumb * fan * L, Math.cos(bend) * L, Math.sin(bend) * L));
-    const e = b.clone().add(V(thumb * fan * L, Math.cos(bend * 1.9) * L, Math.sin(bend * 1.9) * L));
+    const e = b.clone().add(V(thumb * fan * L, Math.cos(bend * 1.8) * L, Math.sin(bend * 1.8) * L));
     link(a, b, r, skin, h, 10);
     link(b, e, r * 0.95, skin, h, 10);
   }

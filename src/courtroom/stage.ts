@@ -93,8 +93,10 @@ export class Stage {
   private pixelRatio: number;
   private frames: number[] = [];
   private gone = false;
+  private lawyers: Record<Lawyer, Character>;
 
   constructor(canvas: HTMLCanvasElement, lawyers: Record<Lawyer, Character> = { prosecutor: PROSECUTOR, defense: DEFENSE }) {
+    this.lawyers = lawyers;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     const r = this.renderer;
     r.shadowMap.enabled = true;
@@ -474,6 +476,12 @@ export class Stage {
     if ((this.view === "witness" || this.view === "exam") && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
       to.at.y += 0.22;
       to.fit[1] += 0.1;
+    }
+    // People's hair reaches higher than a robot's head.
+    const alone = this.view === "address" ? shot.addressing : this.view === "prosecutor" || this.view === "defense" ? this.view : null;
+    if (alone && this.lawyers[alone].person) {
+      to.at.y += 0.12;
+      to.fit[1] += 0.12;
     }
     if (cut || !this.aim || reducedMotion()) {
       this.tween = null;

@@ -4,7 +4,7 @@ import type { Character, Face, FaceName, Pose } from "./characters";
 import { FACES, HEADS } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
-import { HEAD_Y, humanArm, humanBody, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth } from "./human";
+import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth } from "./human";
 import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
 
 const DARK = "#22222a";
@@ -53,6 +53,10 @@ export class Robot {
     const [w, h, d] = HEADS[c.head];
     this.size = { w, h, d };
     this.body.position.y = this.opts.legs ? LEG : 0;
+    if (c.person) {
+      this.body.scale.setScalar(HUMAN_SCALE);
+      this.body.position.y *= HUMAN_SCALE;
+    }
     this.root.add(this.body);
     this.body.add(bake(this.buildBody()));
     this.head.position.set(0, c.person ? HEAD_Y : 1.2 + h / 2, 0);
@@ -140,9 +144,11 @@ export class Robot {
     }
     for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
     const [lx, ly] = f.look ?? [0, 0];
-    // A person's face is narrower, so their eyes have less room to move.
-    if (this.c.person) this.eyes.position.set((lx + this.gaze) * 0.45, humanEyeY + ly * 0.45, 0);
-    else this.eyes.position.set(lx + this.gaze, 0.06 * h + ly, 0);
+    if (this.c.person) {
+      // Turning them around the middle of the head keeps the eyes on the curve of the face.
+      this.eyes.position.set(0, humanEyeY + ly * 0.4, 0);
+      this.eyes.rotation.y = (lx + this.gaze) * 1.6;
+    } else this.eyes.position.set(lx + this.gaze, 0.06 * h + ly, 0);
   }
 
   private get skin() {

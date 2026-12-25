@@ -13,7 +13,7 @@ npm run preview   # serve the production build locally
 npm run deploy    # build + push dist/ to gh-pages branch
 ```
 
-Look at the robots and camera shots without playing: `npm run dev`, then `/clanker-court/gallery.html?parts`, `?parts=mop,beanie` or `?shot=objection` (names in `src/courtroom/gallery.ts`).
+Look at the robots and camera shots without playing: `npm run dev`, then `/clanker-court/gallery.html?parts`, `?parts=mop,beanie` or `?shot=objection&humans=defense` (names in `src/courtroom/gallery.ts`).
 
 ## Architecture
 
@@ -59,5 +59,6 @@ Plain three.js, loaded as its own chunk while the player reads the case file (`l
 
 - `direct.ts` turns the line on screen into a `Shot` (view, faces, poses). It is pure and tested. **A defendant's face must never hint at the truth**, so on the stand they always get the plain talking face, and nothing here may read `TrueStory`.
 - `stage.ts` owns the renderer and cameras (`VIEWS`), and plays a `Shot`. The camera travels to and from the wide view and cuts between close-ups. `hideStragglers` leaves out anyone who would only be a slice at the edge. During an examination the lawyer asking (`Shot.examiner`, from the line's `at.examiner`) stands by the witness stand in every shot.
-- `room.ts` is the furniture, `robot.ts` the body and face, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
+- `room.ts` is the furniture, `robot.ts` the body and face, `human.ts` the same for people, `wear.ts` the hats, glasses and props, `characters.ts` the fixed cast, `bake.ts` merges static meshes to keep draw calls low.
+- **A lawyer somebody is playing is a person, and everyone the AI plays is a robot** (`humanLawyers` in `direct.ts`, `lawyerCharacter` in `characters.ts`). Both are built by the `Robot` class, so a new pose or face needs a version in `human.ts` too.
 - `src/game/looks.ts` picks each generated witness's head, color, hat and prop from the kit, by their role. To add a part, build it in `wear.ts`, list it in `looks.ts`, and check it on every head shape in the gallery.

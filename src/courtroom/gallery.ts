@@ -3,13 +3,16 @@
 //   ?parts            every hat, prop, extra and head
 //   ?parts=beanie,mop only these
 //   ?shot=<name>      one moment, on the real stage (names below)
+//   ?lineup=0,1.57    the lawyers standing in a row, turned by these angles
+//   &who= &pose= &face= &gap= &y= &h=   for the lineup: who, doing what, and how it's framed
+//   &humans=prosecutor,defense   which lawyers are people
 //   &hat= &prop= &extra= &head= &color=   change the witness
 //   &box=<px>         how much of the bottom the text box covers
 import { EXTRAS, HATS, HUGS, PROPS, WITNESS_COLORS, WITNESS_HEADS } from "../game/looks";
 import type { Look } from "../game/looks";
-import type { Shot } from "./direct";
+import type { Lawyer, Shot } from "./direct";
 import { Stage } from "./stage";
-import { DEFENSE, FACES, PAIRS, PROSECUTOR } from "./characters";
+import { FACES, lawyerCharacter } from "./characters";
 import type { FaceName, Pose } from "./characters";
 import { Robot } from "./robot";
 
@@ -44,8 +47,10 @@ const shots: Record<string, Shot> = {
 const canvas = document.createElement("canvas");
 canvas.id = "stage";
 document.body.append(canvas);
-const pair = PAIRS[q.get("pair") ?? ""];
-const stage = new Stage(canvas, pair);
+const isHuman = (side: Lawyer) => (q.get("humans") ?? "").includes(side);
+const stage = new Stage(canvas, {
+  prosecutor: lawyerCharacter("prosecutor", isHuman("prosecutor")), defense: lawyerCharacter("defense", isHuman("defense")),
+});
 stage.setCase({ w: look }, "d");
 stage.resize(innerWidth, innerHeight);
 
@@ -69,16 +74,14 @@ if (q.has("parts")) {
   canvas.remove();
   document.body.append(grid);
 } else if (q.has("lineup")) {
-  // Turnarounds: ?pair=a&lineup=0,0.8,1.57,3.14&who=prosecutor,defense,robot&pose=desk&face=talk
   canvas.remove();
   const out = document.createElement("canvas");
   document.body.append(out);
   out.id = "stage";
-  const cast = { prosecutor: pair?.prosecutor ?? PROSECUTOR, defense: pair?.defense ?? DEFENSE, robotProsecutor: PROSECUTOR, robotDefense: DEFENSE };
   const list: Robot[] = [];
-  for (const who of (q.get("who") ?? "prosecutor,defense").split(",") as (keyof typeof cast)[]) {
+  for (const who of (q.get("who") ?? "prosecutor,defense").split(",") as Lawyer[]) {
     for (const yaw of (q.get("lineup") || "0").split(",").map(Number)) {
-      const r = new Robot(cast[who], { pointsLeft: who.toLowerCase().includes("defense") });
+      const r = new Robot(lawyerCharacter(who, isHuman(who)), { pointsLeft: who === "defense" });
       r.setPose((q.get("pose") ?? "rest") as Pose);
       if ((q.get("face") ?? "") in FACES) r.setFace(q.get("face") as FaceName);
       r.root.rotation.y = yaw;
