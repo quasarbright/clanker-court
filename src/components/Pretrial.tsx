@@ -22,7 +22,6 @@ const IDEAS = [
   "Fraud / Embezzlement", "Theft / Heist", "Forgery / Counterfeiting", "Sabotage", "Hit and Run", "Assault",
 ];
 const SIDES: [Role, string][] = [["prosecutor", "Prosecutor"], ["defense", "Defense Attorney"]];
-const PAPER_TOP = 262; // on a phone, how much of the steps shows above the paper
 
 const joinUrl = (code: string) => `${window.location.origin}${window.location.pathname}?join=${code}`;
 
@@ -113,6 +112,8 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
   const { w, h, top } = useScreen();
   const full = Math.max(h, document.documentElement.clientHeight);
   const narrow = w < 760, side = !narrow && full < 640, short = full < 600;
+  // In a tall window the case file scrolls up over the steps instead of sitting beside them.
+  const column = narrow || (w < 1100 && full > w), paperTop = narrow ? 262 : 460;
   const typing = h < full - 120;
   const [outside, setOutside] = useState<HTMLElement | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
@@ -132,13 +133,13 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
   }, [outside, panel, w, h, narrow, side]);
 
   const kind: Scene["kind"] = at === "file" ? "file" : at === "home" ? "home" : at === "solo" || at === "host" ? "pick" : at === "ready" ? "pair" : "wait";
-  const scene: Scene = { kind, role: playerRole, compact: narrow || side, column: narrow, witnesses: caseFile?.witnesses.map((x) => x.id) ?? [] };
+  const scene: Scene = { kind, role: playerRole, compact: narrow || side, column, witnesses: caseFile?.witnesses.map((x) => x.id) ?? [] };
   const frame = useMemo(() => {
     if (!box) return null;
     const f: Rect = side && kind !== "file" ? { x: 0, y: 0, w: box.x, h } : { x: 0, y: 0, w, h: box.y };
     if (kind === "file") {
-      if (narrow) return { x: 0, y: 62, w, h: PAPER_TOP - 62 };
-      return { x: box.x + box.w, y: 0, w: w - box.x - box.w, h };
+      if (column) return { x: 0, y: 62, w, h: paperTop - 62 };
+      return { x: box.x + box.w, y: 0, w: w - box.x - box.w, h: h - (side ? 60 : 76) };
     }
     if (typing) return { ...f, h: Math.max(60, f.h) };
     if (kind === "pick") {
@@ -149,7 +150,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
       f.h -= 76;
     }
     return { ...f, h: Math.max(60, f.h) };
-  }, [box, kind, w, h, narrow, side, typing]);
+  }, [box, kind, w, h, narrow, side, column, paperTop, typing]);
   const [spots, setSpots] = useState<Spot[]>([]);
   // Names stand by the witnesses if each has room for one, and otherwise go in the paper.
   const labels = reading && !no3d && w >= 1100 && spots.length > 0 && spots.every((s) => s.room >= 170);
@@ -262,13 +263,13 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     const mine = multiplayerRole === "guest" ? game.guestReady : game.hostReady;
     const theirs = multiplayerRole === "guest" ? game.hostReady : game.guestReady;
     const paper = (
-      <section key="file" ref={setPanel} className="paper beside" tabIndex={0} aria-label="Case file">
+      <section key="file" ref={setPanel} className="paper beside" style={column ? { marginTop: paperTop, minHeight: `calc(100% - ${paperTop}px)` } : undefined} tabIndex={0} aria-label="Case file">
         <CaseHead caseFile={caseFile!} />
         <CasePaper caseFile={caseFile!} portraits={portraits} people={!labels} />
       </section>
     );
     content = <>
-      {narrow ? <div className="roll">{hud}{paper}</div> : paper}
+      {column ? <div className="roll">{hud}{paper}</div> : paper}
       {labels && spots.map((s) => {
         const who = caseFile!.witnesses.find((x) => x.id === s.id);
         const edge = 2 * Math.min(s.x - (box ? box.x + box.w : 0), w - s.x) - 12;
@@ -298,7 +299,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
       <Courthouse scene={scene} frame={frame} looks={reading ? looks : NOBODY} onSpots={setSpots} onPortraits={onPortraits}
         onPick={(role) => { if (!busy) game.setRole(role); }} onFail={fail} />
       <h1 className={no3d && at === "home" ? "title" : "sr-only"}>Clanker Court</h1>
-      {!(at === "file" && narrow) && hud}
+      {!(at === "file" && column) && hud}
       {content}
       {(at === "home") && <footer className="by">Made by <a href="https://quasarbright.github.io" target="_blank" rel="noreferrer">Mike Delmonaco</a></footer>}
       {afterKey && (

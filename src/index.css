@@ -416,13 +416,13 @@ ul.facts li { margin: 4px 0; }
 .outside.narrow .plate { width: calc(47.4% - 8px); font-size: 1rem; padding: 0 6px; gap: 8px; }
 .outside.narrow .ideas { display: grid; grid-template-columns: none; grid-template-rows: auto auto; grid-auto-flow: column; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; }
 .outside.narrow .ideas button { padding: 4px 12px; min-height: 40px; }
-.outside.narrow .begin { min-height: 72px; padding: 10px; gap: 12px; }
+.outside.narrow .begin { padding: 10px; gap: 12px; }
 .outside.narrow .begin > * { flex: 1; min-width: 0; }
 .outside.narrow .begin .busy { flex: none; font-size: 1rem; }
 .outside.narrow .begin p { font-size: 1rem; }
 .outside.narrow .people { grid-template-columns: 1fr; }
-.roll { position: absolute; inset: 0 0 72px; overflow-y: auto; scrollbar-width: none; }
-.roll .beside { position: relative; left: 0; top: 0; bottom: 0; width: auto; margin: 262px 10px 0; min-height: calc(100% - 262px); padding: 16px 18px 24px; border-radius: 6px 6px 0 0; overflow: visible; }
+.roll { position: absolute; inset: 0 0 76px; overflow-y: auto; scrollbar-width: none; }
+.roll .beside { position: relative; left: 0; top: 0; bottom: 0; width: auto; margin: 0 10px; padding: 16px 18px 24px; border-radius: 6px 6px 0 0; overflow: visible; }
 .outside.narrow .paper h2 { font-size: 1.5rem; }
 .outside.narrow.short .box.menu { gap: 8px; padding: 10px 14px 14px; }
 .outside.narrow.short .box.form { gap: 5px; padding: 10px 14px; }

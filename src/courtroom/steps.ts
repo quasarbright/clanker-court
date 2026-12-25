@@ -38,7 +38,7 @@ const aimAt = (from: Vec, at: Vec, fit: [number, number]) => ({ from: new THREE.
 function view({ kind, compact, column, witnesses }: Scene, frame: Rect): Omit<Aim, "frame"> {
   if (kind === "file") {
     const wide = SPACING * (Math.max(5, witnesses.length) - 1) + 2.6;
-    return column ? aimAt([0, 5.2, 16], [0.15, 2.0, 4], [wide + 1.1, 4.6]) : aimAt([0, 5, 17], [0.15, 2.85, 3], [wide + 2.6, 7.4]);
+    return column ? aimAt([0, 5.2, 16], [0.15, 1.85, 4], [wide + 1.1, 5.1]) : aimAt([0, 5, 17], [0.15, 2.85, 3], [wide + 2.6, 7.4]);
   }
   if (kind === "home") return compact ? aimAt([0, 2.2, 27], [0, 4.9, 0], [12.6, 11.5]) : aimAt([0, 2.2, 22], [0, 5, 0], [20, 12.6]);
   const fit: [number, number] = compact ? [6.1, 4.4] : [7, 4.1];
