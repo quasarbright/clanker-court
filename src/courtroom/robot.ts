@@ -4,6 +4,7 @@ import type { Character, Face, FaceName, Pose } from "./characters";
 import { FACES, HEADS } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
+import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth } from "./human";
 import { BELL, GOLD, GUNMETAL, addExtra, addHat, addHeldProp, addWornProp, isGripped, isWorn } from "./wear";
 
 const DARK = "#22222a";
@@ -53,13 +54,16 @@ export class Robot {
     const [w, h, d] = HEADS[c.head];
     this.size = { w, h, d };
     this.body.position.y = this.opts.legs ? LEG : 0;
+    if (c.person) {
+      this.body.scale.setScalar(HUMAN_SCALE);
+      this.body.position.y *= HUMAN_SCALE;
+    }
     this.root.add(this.body);
     this.body.add(bake(this.buildBody()));
-    this.head.position.set(0, 1.2 + h / 2, 0);
+    this.head.position.set(0, c.person ? HEAD_Y : 1.2 + h / 2, 0);
     this.body.add(this.head);
     this.head.add(bake(this.buildHead()), this.face);
-    this.face.position.z = d / 2 + 0.055;
-    this.eyes.position.y = 0.06 * h;
+    if (!c.person) this.face.position.z = d / 2 + 0.055;
     this.face.add(this.eyes);
     this.setFace("neutral");
     if (this.opts.arms) this.setPose("rest");
@@ -122,6 +126,10 @@ export class Robot {
   lightHead() {
     this.head.traverse((o) => { o.receiveShadow = false; });
   }
+  // Where the middle of the hand on side `s` is with the arms down, for something carried in it.
+  grip(s: -1 | 1): Vec {
+    return this.c.person ? [s * 0.51, 0.87, 0.11] : [s * 0.69, 0.78, 0.12];
+  }
   dispose() {
     dispose(this.root);
     this.root.removeFromParent();
@@ -131,11 +139,16 @@ export class Robot {
 
   private showFace(f: Face) {
     const { w, h } = this.size;
-    const wanted = [`eyes${f.eye}`, `mouth-${f.mouth}`, f.brow ? `brow${f.brow}/${f.eye}` : ""];
+    const wanted = [`eyes${f.eye}`, `mouth-${f.mouth}`, f.brow || this.c.person ? `brow${f.brow ?? ""}/${f.eye}` : ""];
     for (const key of wanted) {
       if (!key || this.faceParts.has(key)) continue;
       const g = new THREE.Group();
-      if (key.startsWith("eyes")) buildEyes(g, w, f.eye);
+      const person = this.c.person;
+      if (person) {
+        if (key.startsWith("eyes")) humanEyes(g, person, f.eye);
+        else if (key.startsWith("mouth")) humanMouth(g, person, f.mouth);
+        else humanBrows(g, person, f);
+      } else if (key.startsWith("eyes")) buildEyes(g, w, f.eye);
       else if (key.startsWith("mouth")) buildMouth(g, h, f.mouth);
       else buildBrows(g, w, h, f);
       const part = bake(g);
@@ -145,7 +158,11 @@ export class Robot {
     }
     for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
     const [lx, ly] = f.look ?? [0, 0];
-    this.eyes.position.set(lx + this.gaze, 0.06 * h + ly, 0);
+    if (this.c.person) {
+      // Turning them around the middle of the head keeps the eyes on the curve of the face.
+      this.eyes.position.set(0, humanEyeY + ly * 0.4, 0);
+      this.eyes.rotation.y = (lx + this.gaze) * 1.6;
+    } else this.eyes.position.set(lx + this.gaze, 0.06 * h + ly, 0);
   }
 
   private get skin() {
@@ -158,6 +175,7 @@ export class Robot {
   }
 
   private buildBody() {
+    if (this.c.person) return humanBody(this.c);
     const c = this.c, b = new THREE.Group(), skin = this.skin, cloth = this.cloth;
     if (this.opts.legs) {
       for (const s of [-1, 1]) {
@@ -210,6 +228,7 @@ export class Robot {
   }
 
   private buildHead() {
+    if (this.c.person) return humanHead(this.c.person);
     const c = this.c, H = new THREE.Group(), skin = this.skin;
     const [w, h, d, r] = HEADS[c.head], zf = d / 2;
     const seg = c.head === "juror" ? 3 : 5;
@@ -251,6 +270,7 @@ export class Robot {
     if (left) P = [P[2], P[3], P[0], P[1]].map(([x, y, z]) => [-x, y, z]) as typeof P;
     const sx = robe ? 0.52 : c.head === "small" ? 0.44 : 0.5, sy = 0.86, r = robe ? 0.17 : 0.125;
     const build = (s: -1 | 1) => {
+      if (c.person) return humanArm(c, pose, s, !!this.opts.pointsLeft);
       const g = new THREE.Group();
       const [E, Hd] = (s < 0 ? [P[0], P[1]] : [P[2], P[3]]).map((p) => V(...p));
       const S = V(s * sx, sy, 0);

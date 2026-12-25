@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { moodOf, shotForEntry, shotForPrompt, shotForWaiting } from "../src/courtroom/direct";
+import { humanLawyers, moodOf, shotForEntry, shotForPrompt, shotForWaiting } from "../src/courtroom/direct";
 import type { Side, TranscriptEntry, TrialState } from "../src/game/types";
 
 const at = (witnessId: string, examiner: Side = "prosecution") => ({ witnessId, witnessName: "W", stage: "direct" as const, examiner, question: 1 });
@@ -69,5 +69,13 @@ test("the lawyer asking is up at the stand for every line of the examination, on
       expect(shotForPrompt(state(null, seat))).toMatchObject({ view: "exam", examiner: seat });
       expect(shotForWaiting(state("Q?", seat, { reason: null }), false)).toMatchObject({ view: "witness", examiner: seat });
     }
+  }
+});
+
+test("the lawyers played by people are humans, and the AI's lawyer is a robot", () => {
+  expect(humanLawyers({ playerRole: "defense", multiplayerRole: null })).toEqual({ prosecutor: false, defense: true });
+  expect(humanLawyers({ playerRole: "prosecutor", multiplayerRole: null })).toEqual({ prosecutor: true, defense: false });
+  for (const multiplayerRole of ["host", "guest"] as const) {
+    expect(humanLawyers({ playerRole: "defense", multiplayerRole })).toEqual({ prosecutor: true, defense: true });
   }
 });

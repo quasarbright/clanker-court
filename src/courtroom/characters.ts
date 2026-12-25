@@ -1,3 +1,4 @@
+import type { Person } from "./human";
 import type { Extra, Hat, Look, Prop, WitnessHead } from "../game/looks";
 
 // Who's in the room and what they're made of. To change how a robot looks, change it here.
@@ -19,6 +20,7 @@ export interface Character {
   prop?: Prop | "gavel" | "folder";
   extra?: Extra | "goldGlasses";
   badge?: boolean;
+  person?: Person; // a human instead of a robot, for a lawyer somebody is playing
 }
 
 // width, height, depth, corner radius
@@ -46,6 +48,23 @@ export const DEFENSE: Character = {
   head: "round", color: "#e3b34c", outfit: "suit", jacket: "#2c62b0", lapel: "#1f4886", tie: "#d9793a", looseTie: true,
   antenna: "bent", antennaColor: "#d9793a",
 };
+// The same two jobs when somebody is playing them. Two players are always these two, so they
+// never look alike.
+const human = (suit: Character, person: Person): Character => ({ ...suit, color: person.skin, antenna: "none", person });
+const PROSECUTOR_PERSON = human(PROSECUTOR, {
+  skin: "#e8b48e", hair: "#33211c", style: "bun", lashes: true, lips: "#b5574f",
+  face: 0.93, jaw: 0.9, shoulders: 0.96, waist: 0.88,
+});
+const DEFENSE_PERSON = human(DEFENSE, {
+  skin: "#8a5636", hair: "#2a1c18", style: "curls", rolledSleeves: true, lips: "#8f4a3c",
+  face: 1.04, jaw: 1.1, shoulders: 1.08, waist: 1.05,
+});
+// A lawyer somebody is playing is a person, and one played by the AI is a robot.
+export function lawyerCharacter(side: "prosecutor" | "defense", human: boolean): Character {
+  if (side === "prosecutor") return human ? PROSECUTOR_PERSON : PROSECUTOR;
+  return human ? DEFENSE_PERSON : DEFENSE;
+}
+
 // Always the same plain robot, in every case: the defendant's look says nothing about them.
 export const DEFENDANT: Character = {
   head: "small", color: "#b7b9ad", outfit: "shirt", jacket: "#8b8f94", antenna: "short",

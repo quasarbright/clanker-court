@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { humanLawyers } from "../courtroom/direct";
 import { loadStage } from "../courtroom/load";
 import type { Rect } from "../courtroom/stage";
 import type { Scene, Spot } from "../courtroom/steps";
@@ -41,17 +42,18 @@ function CopyLink({ url }: { url: string }) {
   );
 }
 
-function CaseIdea({ value, onChange, short }: { value: string; onChange: (s: string) => void; short: boolean }) {
+function CaseIdea({ value, onChange, onEnter, short }: { value: string; onChange: (s: string) => void; onEnter: () => void; short: boolean }) {
   const own = !!value && !IDEAS.includes(value); // the player's own words aren't overwritten by a stray tap
   return (
     <>
-      <label htmlFor="case-idea">Case idea (optional)</label>
+      <label htmlFor="case-idea">{own ? "Case idea (clear it to pick one below)" : "Case idea (optional)"}</label>
       <input
         id="case-idea"
         type="text"
         autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter(); }}
         placeholder={short ? "Leave blank for a surprise" : "Leave blank for a surprise, or describe what you want..."}
       />
       <div className="ideas">
@@ -75,6 +77,22 @@ function LeaveDialog({ title, text, stay, onStay, onLeave }: { title: string; te
             <button onClick={onStay}>{stay}</button>
             <button className="danger" onClick={onLeave}>Leave</button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Shown over whatever screen a two-player game had reached.
+export function OpponentLeft({ onLeave }: { onLeave: () => void }) {
+  const dialog = useDialog(() => {});
+  return (
+    <div className="modal-backdrop">
+      <div ref={dialog} tabIndex={-1} className="panel sheet settings" role="dialog" aria-modal="true" aria-label="Your opponent left">
+        <div className="sheet-head"><h2>Your Opponent Left</h2></div>
+        <div className="sheet-body stack">
+          <p style={{ margin: 0 }}>This game is over.</p>
+          <div className="ctl ctl-pair"><button className="primary" onClick={onLeave}>Main Menu</button></div>
         </div>
       </div>
     </div>
@@ -132,8 +150,17 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     return () => o.disconnect();
   }, [outside, panel, w, h, narrow, side]);
 
+  // A new screen takes the keyboard with it, so Tab starts there.
+  const shownAt = useRef(at);
+  useEffect(() => {
+    if (shownAt.current === at) return;
+    shownAt.current = at;
+    if (!document.querySelector(".modal-backdrop")) panel?.focus({ preventScroll: true });
+  }, [at, panel]);
+
   const kind: Scene["kind"] = at === "file" ? "file" : at === "home" ? "home" : at === "solo" || at === "host" ? "pick" : at === "ready" ? "pair" : "wait";
-  const scene: Scene = { kind, role: playerRole, compact: narrow || side, column, witnesses: caseFile?.witnesses.map((x) => x.id) ?? [] };
+  const scene: Scene = { kind, role: playerRole, compact: narrow || side, column,
+    people: humanLawyers({ playerRole, multiplayerRole: at === "host" ? "host" : multiplayerRole }), witnesses: caseFile?.witnesses.map((x) => x.id) ?? [] };
   const frame = useMemo(() => {
     if (!box) return null;
     const f: Rect = side && kind !== "file" ? { x: 0, y: 0, w: box.x, h } : { x: 0, y: 0, w, h: box.y };
@@ -145,7 +172,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     if (kind === "pick") {
       f.y = narrow ? 50 : 40;
       f.h -= f.y + (narrow || side ? 66 : 92);
-    } else if (kind !== "home" && !side) {
+    } else if (kind !== "home") {
       f.y = 60;
       f.h -= 76;
     }
@@ -165,15 +192,39 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
     setMenu("home");
     game.reset();
   };
-  const back = () => { game.dismissError(); setMenu("home"); };
+  const open = (to: "solo" | "host") => {
+    game.dismissError();
+    setMenu(to);
+    history.pushState(null, ""); // so the browser's back button comes back to the menu
+  };
   // Only ask first when there's something to lose.
-  const mainMenu = () => (at === "file" || at === "making" || at === "ready" ? setLeaving(true) : leave());
+  const connected = !!game.multiplayerSend;
+  const mainMenu = () => (at === "file" || at === "making" || at === "ready" || (at === "guest" && connected) ? setLeaving(true) : leave());
+  const onBack = useRef(() => {});
+  useEffect(() => {
+    onBack.current = () => {
+      if (at === "solo" || at === "host") {
+        if (multiplayerRole) leave(); // stops the room being made
+        game.dismissError();
+        setMenu("home");
+      }
+      else if (at !== "home") {
+        history.pushState(null, "");
+        mainMenu();
+      }
+    };
+  });
+  useEffect(() => {
+    const pop = () => onBack.current();
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
 
   // ---- The panel for each screen ----
 
   const problem = error && <p className="error" role="alert">{error}</p>;
   const you = playerRole === "prosecutor" ? "prosecutor" : "defense attorney";
-  const box_ = (className: string, children: ReactNode) => <section key={at} ref={setPanel} className={`box ${className}`}>{children}</section>;
+  const box_ = (className: string, children: ReactNode) => <section key={at} ref={setPanel} tabIndex={-1} className={`box ${className}`}>{children}</section>;
 
   let content: ReactNode;
   if (at === "home") {
@@ -181,12 +232,14 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
       {problem}
       <p>You're the attorney. The witnesses, judge, and jury are all AI. Generate a case and take it to trial.</p>
       <div className="ctl ctl-pair">
-        <button className="primary" onClick={() => { game.dismissError(); setMenu("solo"); }}>Solo, Against AI</button>
-        <button onClick={() => { game.dismissError(); setMenu("host"); }}>Host a Multiplayer Game</button>
+        <button className="primary" onClick={() => open("solo")}>Solo, Against AI</button>
+        <button onClick={() => open("host")}>Host a Multiplayer Game</button>
       </div>
     </>);
   } else if (at === "solo" || at === "host") {
-    const opening = playerRole === "prosecutor" ? "You open first, call your witnesses first, and bear the burden of proof." : "You open second and present your case after the prosecution rests.";
+    const opening = short && narrow && at === "solo"
+      ? (playerRole === "prosecutor" ? "You go first and must prove guilt." : "You go second, after the prosecution.")
+      : playerRole === "prosecutor" ? "You open first, call your witnesses first, and bear the burden of proof." : "You open second and present your case after the prosecution rests.";
     content = <>
       <div role="group" aria-label="Play as">
         {box && SIDES.map(([role, name]) => {
@@ -204,9 +257,9 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
       {box_("form", <>
         {problem}
         <p className="hint">{opening}{at === "host" && " Your opponent joins with a link and plays the other side."}</p>
-        {at === "solo" && <CaseIdea value={idea} onChange={setIdea} short={narrow || side} />}
+        {at === "solo" && <CaseIdea value={idea} onChange={setIdea} onEnter={generate} short={narrow || side} />}
         <div className="ctl">
-          <button onClick={back} disabled={busy}>Back</button>
+          <button onClick={() => history.back()}>Back</button>
           <button className="primary" onClick={at === "solo" ? generate : createRoom} disabled={busy}>
             {at === "solo" ? "Generate Case" : busy ? "Creating Room..." : "Create Room"}
           </button>
@@ -227,17 +280,20 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
       <h2>Your Opponent Is Here</h2>
       {problem}
       <p className="hint">You're the <b>{you}</b>.</p>
-      <CaseIdea value={idea} onChange={setIdea} short={narrow || side} />
+      <CaseIdea value={idea} onChange={setIdea} onEnter={generate} short={narrow || side} />
       <div className="ctl ctl-end"><button className="primary" onClick={generate}>Generate Case</button></div>
     </>);
   } else if (at === "guest") {
-    const connected = !!game.multiplayerSend;
     content = box_("form wait", <>
       <h2>{connected ? "You're In" : busy ? "Joining the Game" : "Couldn't Join the Game"}</h2>
-      {connected && problem}
-      {connected ? <><p className="hint">You're the <b>{you}</b>.</p><Waiting>Waiting for the host to generate a case...</Waiting></>
+      {connected ? <>
+        <p className="hint">You're the <b>{you}</b>.</p>
+        {error && <p className="hint">The case didn't come through.</p>}
+        <Waiting>{error ? "Waiting for the host to try again..." : "Waiting for the host to generate a case..."}</Waiting>
+      </>
         : busy ? <Waiting>Connecting to the host...</Waiting>
         : <p className="hint">Ask the host for a new link, and check that their game is still open.</p>}
+      {!connected && !busy && <button onClick={leave}>Main Menu</button>}
     </>);
   } else if (at === "making") {
     content = box_("form wait", <>
@@ -254,7 +310,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
 
   const hud = (
     <nav className="hud">
-      {!["home", "solo", "host"].includes(at) && <button onClick={mainMenu}>Main Menu</button>}
+      {!["home", "solo", "host"].includes(at) && !(at === "guest" && !connected && !busy) && <button onClick={mainMenu}>Main Menu</button>}
       <button className="settings-button" onClick={onOpenSettings}>Settings</button>
     </nav>
   );
@@ -283,7 +339,7 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
         {multiplayerRole && mine
           ? <Waiting>{theirs ? "Starting..." : "Waiting for your opponent to be ready..."}</Waiting>
           : <>
-            <p>You are the <b>{playerRole}</b>.{multiplayerRole && theirs && <em> Your opponent is ready!</em>}</p>
+            <p>You're the <b>{you}</b>.{multiplayerRole && theirs && <em> Your opponent is ready!</em>}</p>
             <button className="primary" disabled={busy} onClick={() => (multiplayerRole ? game.setReady() : game.startTrial())}>Begin Trial</button>
           </>}
       </div>
@@ -308,10 +364,14 @@ export function Pretrial({ portraits, onPortraits, onOpenSettings }: {
           if (hasApiKey()) afterKey();
         }} />
       )}
-      {leaving && (
+      {game.opponentLeft && <OpponentLeft onLeave={leave} />}
+      {leaving && !game.opponentLeft && (
         <LeaveDialog
           title={at === "file" ? "Leave This Case?" : "Leave This Game?"}
-          text={multiplayerRole ? "This ends the game for your opponent too." : at === "file" ? "It can't be opened again." : "The case being prepared will be thrown away."}
+          text={[
+            multiplayerRole && "This ends the game for your opponent too.",
+            at === "file" ? "This case can't be opened again." : at === "making" && "The case being prepared will be thrown away.",
+          ].filter(Boolean).join(" ")}
           stay={at === "file" ? "Keep Reading" : "Stay"}
           onStay={() => setLeaving(false)}
           onLeave={leave}

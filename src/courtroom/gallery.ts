@@ -3,12 +3,18 @@
 //   ?parts            every hat, prop, extra and head
 //   ?parts=beanie,mop only these
 //   ?shot=<name>      one moment, on the real stage (names below)
+//   ?lineup=0,1.57    the lawyers standing in a row, turned by these angles
+//   &who= &pose= &face= &gap= &y= &h=   for the lineup: who, doing what, and how it's framed
+//   &humans=prosecutor,defense   which lawyers are people
 //   &hat= &prop= &extra= &head= &color=   change the witness
 //   &box=<px>         how much of the bottom the text box covers
 import { EXTRAS, HATS, HUGS, PROPS, WITNESS_COLORS, WITNESS_HEADS } from "../game/looks";
 import type { Look } from "../game/looks";
-import type { Shot } from "./direct";
+import type { Lawyer, Shot } from "./direct";
 import { Stage } from "./stage";
+import { FACES, lawyerCharacter } from "./characters";
+import type { FaceName, Pose } from "./characters";
+import { Robot } from "./robot";
 
 const q = new URLSearchParams(location.search);
 const janitor: Look = { head: "egg", color: "#4fae9b", hat: "scarf", prop: "mop", extra: "none" };
@@ -41,7 +47,10 @@ const shots: Record<string, Shot> = {
 const canvas = document.createElement("canvas");
 canvas.id = "stage";
 document.body.append(canvas);
-const stage = new Stage(canvas);
+const isHuman = (side: Lawyer) => (q.get("humans") ?? "").includes(side);
+const stage = new Stage(canvas, {
+  prosecutor: lawyerCharacter("prosecutor", isHuman("prosecutor")), defense: lawyerCharacter("defense", isHuman("defense")),
+});
 stage.setCase({ w: look }, "d");
 stage.resize(innerWidth, innerHeight);
 
@@ -64,6 +73,22 @@ if (q.has("parts")) {
   PROPS.slice(1).forEach((prop) => add(prop, { ...plain, prop, head: "can", color: "#4fae9b" }, true));
   canvas.remove();
   document.body.append(grid);
+} else if (q.has("lineup")) {
+  canvas.remove();
+  const out = document.createElement("canvas");
+  document.body.append(out);
+  out.id = "stage";
+  const list: Robot[] = [];
+  for (const who of (q.get("who") ?? "prosecutor,defense").split(",") as Lawyer[]) {
+    for (const yaw of (q.get("lineup") || "0").split(",").map(Number)) {
+      const r = new Robot(lawyerCharacter(who, isHuman(who)), { pointsLeft: who === "defense" });
+      r.setPose((q.get("pose") ?? "rest") as Pose);
+      if ((q.get("face") ?? "") in FACES) r.setFace(q.get("face") as FaceName);
+      r.root.rotation.y = yaw;
+      list.push(r);
+    }
+  }
+  stage.lineup(out, list, Number(q.get("gap") ?? 1.7), Number(q.get("y") ?? 1.65), Number(q.get("h") ?? 3.9), innerWidth, innerHeight);
 } else {
   const box = Number(q.get("box") ?? 212), top = innerWidth < 600 ? 56 : 24;
   stage.setFrame({ x: 0, y: top, w: innerWidth, h: innerHeight - box - top });

@@ -4,7 +4,7 @@ import type { Look, Looks } from "../game/looks";
 import type { Role } from "../game/types";
 import { bake, box, mesh } from "./bake";
 import type { Vec } from "./bake";
-import { DEFENSE, PROSECUTOR, witnessCharacter } from "./characters";
+import { lawyerCharacter, witnessCharacter } from "./characters";
 import type { Character, Pose } from "./characters";
 import { TOP, clouds, courthouse } from "./courthouse";
 import { Robot } from "./robot";
@@ -17,6 +17,7 @@ export interface Scene {
   // home: the whole building. pick, pair, wait: the two lawyers up close. file: the witnesses.
   kind: "home" | "pick" | "pair" | "wait" | "file";
   role: Role; // the side the player is on
+  people: Record<Role, boolean>; // which lawyers somebody is playing. The rest are robots.
   compact: boolean; // a phone, or a short window
   column: boolean; // one column, with the paper below the witnesses
   witnesses: string[]; // ids, in the order of the case file
@@ -32,13 +33,16 @@ const lineup = (i: number, n: number): Vec => {
   return i % 2 ? [x, TOP, 1.6] : [x, 0, 5.4];
 };
 
+// A lawyer, as a person and as a robot. Only one of them shows.
+interface Lawyer { root: THREE.Group; person: Robot; robot: Robot; shown: Robot }
+interface Walk { who: Lawyer; from: THREE.Vector3; to: THREE.Vector3; steps: number }
 interface Aim { from: THREE.Vector3; at: THREE.Vector3; fit: [w: number, h: number]; frame: Rect }
 const aimAt = (from: Vec, at: Vec, fit: [number, number]) => ({ from: new THREE.Vector3(...from), at: new THREE.Vector3(...at), fit });
 
 function view({ kind, compact, column, witnesses }: Scene, frame: Rect): Omit<Aim, "frame"> {
   if (kind === "file") {
     const wide = SPACING * (Math.max(5, witnesses.length) - 1) + 2.6;
-    return column ? aimAt([0, 5.2, 16], [0.15, 1.85, 4], [wide + 1.1, 5.1]) : aimAt([0, 5, 17], [0.15, 2.85, 3], [wide + 2.6, 7.4]);
+    return column ? aimAt([0, 5.2, 16], [0.15, 1.85, 4], [wide + 1.1 + Math.max(0, witnesses.length - 5) * 0.3, 5.1]) : aimAt([0, 5, 17], [0.15, 2.85, 3], [wide + 2.6, 7.4]);
   }
   if (kind === "home") return compact ? aimAt([0, 2.2, 27], [0, 4.9, 0], [12.6, 11.5]) : aimAt([0, 2.2, 22], [0, 5, 0], [20, 12.6]);
   const fit: [number, number] = compact ? [6.1, 4.4] : [7, 4.1];
@@ -59,26 +63,27 @@ function carry(r: Robot, side: Role) {
     mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 20, Math.PI), "#3b2314", [0, -0.12, 0], g);
   }
   const b = bake(g);
-  b.position.set(side === "prosecutor" ? -0.69 : 0.69, 0.78, 0.12);
+  b.position.set(...r.grip(side === "prosecutor" ? -1 : 1));
   r.root.add(b);
 }
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const SIGN = [TOP + 5.95, TOP + 7] as const; // the bottom and top of the name on the building
 const NO_HANDS = ["none", "stethoscope", "lanyard"]; // worn, not held
 
 export class Steps {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
-  private lawyers: Record<Role, Robot>;
+  private lawyers: Record<Role, Lawyer>;
   private witnesses: Robot[] = [];
   private lined = ""; // who the witnesses on the steps were built for
   private now: Scene | null = null;
   private size = { w: 1, h: 1 };
   private aim: Aim | null = null; // where the camera is now
   private goal: Aim | null = null; // and where it's going
-  private tween: { start: number; ms: number; from: Aim; walks: { r: Robot; from: THREE.Vector3; to: THREE.Vector3; hops: number }[] } | null = null;
+  private tween: { start: number; ms: number; from: Aim; walks: Walk[] } | null = null;
   private raf = 0;
   private blinkTimer = 0;
   private pixelRatio = Math.min(devicePixelRatio || 1, 2);
@@ -135,25 +140,29 @@ export class Steps {
     if (file) this.lineUp(scene.witnesses, looks);
     for (const w of this.witnesses) w.root.visible = file;
 
-    const goal = this.goal = { ...view(scene, frame), frame };
+    const goal = this.goal = this.clearSign({ ...view(scene, frame), frame }, scene);
     const cut = !this.aim || !before || file !== (before.kind === "file") || reducedMotion();
     const moved = !before || before.kind !== scene.kind || before.role !== scene.role;
-    const walks = [];
+    const walks: Walk[] = [];
     for (const side of SIDES) {
-      const r = this.lawyers[side], picked = scene.kind === "pick" && scene.role === side;
-      r.root.visible = !file;
+      const who = this.lawyers[side], picked = scene.kind === "pick" && scene.role === side;
+      const r = who.shown = scene.people[side] ? who.person : who.robot;
+      who.person.root.visible = r === who.person;
+      who.robot.root.visible = r === who.robot;
+      who.root.visible = !file;
       r.setFace(scene.kind === "wait" ? "think" : picked ? "pleased" : "neutral");
       r.lightHead();
       const x = scene.kind !== "home" ? 1.45 : scene.compact ? 1.7 : 3.1;
       const to = new THREE.Vector3(side === "prosecutor" ? -x : x, 0, scene.kind === "home" ? 5.4 : picked ? 6.95 : 6.4);
-      if (cut) r.root.position.copy(to);
-      else if (moved || this.tween) walks.push({ r, from: r.root.position.clone(), to, hops: Math.ceil(r.root.position.distanceTo(to) / 0.7) });
+      const far = who.root.position.distanceTo(to), back = before?.kind === scene.kind && !picked;
+      if (cut) this.stand(who, to);
+      else if (moved || this.tween) walks.push({ who, from: who.root.position.clone(), to, steps: back ? 0 : Math.ceil(far / 0.7) });
     }
     if (cut) {
       this.tween = null;
       this.aim = goal;
     } else if (moved) {
-      this.tween = { start: performance.now(), ms: before.kind === scene.kind ? 320 : 800, from: this.aim!, walks };
+      this.tween = { start: performance.now(), ms: before.kind === scene.kind ? 420 : 850, from: this.aim!, walks };
     } else if (!this.tween) this.aim = goal; // the window or the panel changed size
     this.renderer.shadowMap.needsUpdate = true;
     this.invalidate();
@@ -228,12 +237,37 @@ export class Steps {
     return r;
   }
 
-  private lawyer(side: Role) {
-    const left = side === "prosecutor";
-    const r = this.put(left ? PROSECUTOR : DEFENSE, left ? 1.06 : 1.04, "hang");
-    r.root.rotation.y = left ? 0.2 : -0.2;
-    carry(r, side);
-    return r;
+  private lawyer(side: Role): Lawyer {
+    const left = side === "prosecutor", root = new THREE.Group();
+    const [person, robot] = [true, false].map((human) => {
+      const r = this.put(lawyerCharacter(side, human), left ? 1.06 : 1.04, "hang");
+      r.root.rotation.y = left ? 0.2 : -0.2;
+      carry(r, side);
+      root.add(r.root);
+      return r;
+    });
+    this.scene.add(root);
+    return { root, person, robot, shown: robot };
+  }
+
+  private stand({ root }: Lawyer, at: THREE.Vector3) {
+    root.position.copy(at);
+    root.rotation.z = 0;
+    root.scale.y = 1;
+  }
+
+  // Robots hop and land with a small squash. People rock from foot to foot.
+  private walk({ who, from, to, steps }: Walk, t: number) {
+    const k = ease(Math.min(1, t / 0.85)), { root } = who, stride = Math.sin(k * Math.PI * steps);
+    this.stand(who, from.clone().lerp(to, k));
+    if (!steps) return;
+    if (who.shown === who.person) {
+      root.position.y += Math.abs(stride) * 0.07;
+      root.rotation.z = stride * 0.035;
+    } else {
+      root.position.y += Math.abs(stride) * 0.27;
+      root.scale.y = 1 - 0.09 * Math.sin(Math.PI * Math.max(0, (t - 0.85) / 0.15));
+    }
   }
 
   private lineUp(ids: string[], looks: Looks) {
@@ -291,20 +325,52 @@ export class Steps {
           w: mix(from.frame.w, to.frame.w), h: mix(from.frame.h, to.frame.h),
         },
       };
-      // They walk in small hops.
-      for (const w of walks) {
-        w.r.root.position.lerpVectors(w.from, w.to, k);
-        w.r.root.position.y += Math.abs(Math.sin(k * Math.PI * w.hops)) * 0.13;
-      }
+      for (const w of walks) this.walk(w, t);
       this.renderer.shadowMap.needsUpdate = true;
       if (t === 1) {
-        for (const w of walks) w.r.root.position.copy(w.to);
+        for (const w of walks) this.stand(w.who, w.to);
         this.tween = null;
         this.aim = to;
       } else this.invalidate();
     }
     this.render();
   };
+
+  // The name on the building is either all there or out of the picture, never cut in half.
+  private clearSign(aim: Aim, { kind, witnesses }: Scene): Aim {
+    if (kind === "home") return aim;
+    const file = kind === "file", { x: fx, y: fy, w: fw } = aim.frame;
+    const at = (a: Aim, x: number, y: number, z: number) => {
+      this.point(a);
+      const v = new THREE.Vector3(x, y, z).project(this.camera);
+      return { x: ((v.x + 1) / 2) * this.size.w, y: ((1 - v.y) / 2) * this.size.h };
+    };
+    const whole = (a: Aim) => {
+      const l = at(a, -5.2, SIGN[1], 0), r = at(a, 5.2, SIGN[1], 0);
+      const beside = l.x > 140 && r.x < this.size.w - 120; // between the corner buttons
+      return l.x > fx + 8 && r.x < fx + fw - 8 && l.y > (beside ? 10 : 66);
+    };
+    if (whole(aim)) return aim;
+    // On a wide screen, a step back may be enough to show all of it.
+    if (file && fw > 560) {
+      for (let s = 1.03; s < 1.3; s += 0.03) {
+        const a: Aim = { ...aim, fit: [aim.fit[0] * s, aim.fit[1] * s] };
+        if (whole(a)) return a;
+      }
+    }
+    // Otherwise it goes out at the top: slide the picture up while the heads have room, and look down
+    // from a little higher, which moves what's far away up more than what's near.
+    const room = fy + (file && fw > 560 ? 50 : 4);
+    for (let up = 0; up < 6; up += 0.25) {
+      const from = aim.from.clone();
+      from.y += up;
+      const a: Aim = { ...aim, from };
+      const over = Math.max(0, at(a, 0, SIGN[0], 0.02).y + 2);
+      const head = file ? (witnesses.length > 1 ? at(a, 0, TOP + 3.3, 1.6) : at(a, 0, 3.3, 5.4)) : at(a, 0, 3.75, kind === "pick" ? 6.95 : 6.4);
+      if (!over || head.y - over >= room) return { ...a, frame: { ...aim.frame, y: fy - over } };
+    }
+    return aim;
+  }
 
   private point({ from, at, fit, frame }: Aim) {
     const { w: W, h: H } = this.size, c = this.camera, d = from.distanceTo(at);
@@ -326,7 +392,7 @@ export class Steps {
   private scheduleBlink() {
     if (reducedMotion()) return;
     this.blinkTimer = window.setTimeout(() => {
-      const all = this.now?.kind === "file" ? this.witnesses : Object.values(this.lawyers);
+      const all = this.now?.kind === "file" ? this.witnesses : Object.values(this.lawyers).map((l) => l.shown);
       const r = all[Math.floor(Math.random() * all.length)];
       if (r && this.aim && !document.hidden) {
         r.setBlink(true);

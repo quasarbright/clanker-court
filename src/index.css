@@ -365,6 +365,11 @@ ul.facts li { margin: 4px 0; }
 }
 .outside.narrow .title, .outside.side .title { font-size: 3.1rem; -webkit-text-stroke-width: 9px; }
 
+.box:focus { outline: none; }
+/* The controls arrive once the lawyers are out from under them */
+@keyframes arrive { from { opacity: 0; } }
+.at-solo .box, .at-host .box { animation: arrive 0.25s 0.4s backwards; }
+.plate { animation: arrive 0.25s 0.65s backwards; }
 .box.menu { min-height: 0; width: min(42.5rem, 100% - 32px); bottom: 44px; gap: 14px; padding: 18px 20px 20px; text-align: center; }
 .box.form { min-height: 0; width: min(56.25rem, 100% - 32px); gap: 8px; overflow-y: auto; }
 .box.menu > p, .box .hint { text-wrap: balance; }
@@ -389,7 +394,7 @@ ul.facts li { margin: 4px 0; }
 
 .box.wait, .box.room { width: min(28.75rem, 100% - 32px); }
 .box.wait > .busy, .box.room > .busy { justify-content: center; }
-.box.room > button { align-self: center; }
+.box.room > button, .box.wait > button { align-self: center; margin-top: 4px; }
 .qr { align-self: center; background: #fff; padding: 12px; border-radius: 8px; line-height: 0; flex: none; }
 .wait ol { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; font-size: 1.125rem; color: var(--muted); }
 .wait li { display: flex; align-items: center; gap: 10px; min-height: 26px; padding-left: 28px; position: relative; }
@@ -417,7 +422,8 @@ ul.facts li { margin: 4px 0; }
 .outside.narrow .ideas { display: grid; grid-template-columns: none; grid-template-rows: auto auto; grid-auto-flow: column; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; }
 .outside.narrow .ideas button { padding: 4px 12px; min-height: 40px; }
 .outside.narrow .begin { padding: 10px; gap: 12px; }
-.outside.narrow .begin > * { flex: 1; min-width: 0; }
+.outside.narrow .begin > p { flex: 1; min-width: 0; }
+.outside.narrow .begin button { flex: none; min-width: 150px; }
 .outside.narrow .begin .busy { flex: none; font-size: 1rem; }
 .outside.narrow .begin p { font-size: 1rem; }
 .outside.narrow .people { grid-template-columns: 1fr; }
@@ -426,7 +432,6 @@ ul.facts li { margin: 4px 0; }
 .outside.narrow .paper h2 { font-size: 1.5rem; }
 .outside.narrow.short .box.menu { gap: 8px; padding: 10px 14px 14px; }
 .outside.narrow.short .box.form { gap: 5px; padding: 10px 14px; }
-.outside.narrow.short.at-solo .hint { display: none; }
 @media (min-width: 600px) {
   .outside.narrow .ideas { display: flex; flex-wrap: wrap; margin: 0; padding: 0; }
   .outside.narrow .ideas button { flex: 1 1 auto; }
@@ -434,7 +439,7 @@ ul.facts li { margin: 4px 0; }
 }
 
 /* Wide but short: the controls get a column of their own */
-.outside.side .box { left: auto; right: 0; top: 0; bottom: 0; transform: none; width: 380px; max-height: none; border-radius: 0; border-width: 0 0 0 1px; justify-content: safe center; padding: 64px 16px 14px; }
+.outside.side .box { left: auto; right: 0; top: 0; bottom: 0; transform: none; width: 380px; max-height: none; border-radius: 0; border-width: 0 0 0 1px; justify-content: safe center; padding: 64px 16px 14px; background: #1f1914; }
 .outside.side .ctl-pair { flex-direction: column; margin-top: 0; }
 .outside.side .ideas { grid-template-columns: 1fr 1fr; }
 .outside.side .ideas button { min-height: 32px; font-size: 0.875rem; }
@@ -475,4 +480,5 @@ ul.facts li { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) {
   .big span { animation-name: fade; animation-delay: 0s !important; }
   .courtroom { transition: none; }
+  .outside .box, .plate { animation: none; }
 }

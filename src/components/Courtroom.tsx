@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Looks } from "../game/looks";
-import type { Shot } from "../courtroom/direct";
+import type { Lawyer, Shot } from "../courtroom/direct";
+import { lawyerCharacter } from "../courtroom/characters";
 import { loadStage } from "../courtroom/load";
 import type { Rect, Stage } from "../courtroom/stage";
 
@@ -8,6 +9,7 @@ interface Props {
   shot: Shot;
   frame: Rect | null; // the part of the screen the controls don't cover
   talking: boolean;
+  humans: Record<Lawyer, boolean>; // the lawyers played by people
   looks: Looks;
   defendantId: string;
   onPortraits: (p: Record<string, string>) => void;
@@ -15,10 +17,11 @@ interface Props {
 
 // The 3D picture. The game is fully playable without it, so if the browser can't draw 3D the
 // player gets a plain wall behind the text.
-export function Courtroom({ shot, frame, talking, looks, defendantId, onPortraits }: Props) {
+export function Courtroom({ shot, frame, talking, humans, looks, defendantId, onPortraits }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
 
+  const { prosecutor, defense } = humans;
   useEffect(() => {
     let made: Stage | null = null, gone = false;
     const el = canvas.current!;
@@ -26,7 +29,7 @@ export function Courtroom({ shot, frame, talking, looks, defendantId, onPortrait
     loadStage()
       .then(({ Stage }) => {
         if (gone) return;
-        made = new Stage(el);
+        made = new Stage(el, { prosecutor: lawyerCharacter("prosecutor", prosecutor), defense: lawyerCharacter("defense", defense) });
         made.resize(el.clientWidth, el.clientHeight);
         sizes.observe(el);
         setStage(made);
@@ -37,7 +40,7 @@ export function Courtroom({ shot, frame, talking, looks, defendantId, onPortrait
       sizes.disconnect();
       made?.destroy();
     };
-  }, []);
+  }, [prosecutor, defense]);
 
   const looksKey = JSON.stringify(looks);
   useEffect(() => {

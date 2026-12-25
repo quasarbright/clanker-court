@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect } from "react";
 import { useGame } from "./store/gameStore";
 import { ApiKeyGate, SettingsModal } from "./components/ApiKeyGate";
-import { Pretrial } from "./components/Pretrial";
+import { OpponentLeft, Pretrial } from "./components/Pretrial";
 import { CaseFileModal } from "./components/CaseFileModal";
 import { TranscriptModal } from "./components/TranscriptModal";
 import { TrialView } from "./components/TrialView";
@@ -18,6 +18,7 @@ export default function App() {
   const [caseFileOpen, setCaseFileOpen] = useState(false);
   // The case whose verdict the player has watched the jury read out.
   const [heardVerdictOf, setHeardVerdictOf] = useState<unknown>(null);
+  const opponentLeft = useGame((s) => s.opponentLeft);
   const verdict = useGame((s) => s.verdict);
   const reset = useGame((s) => s.reset);
   const [portraits, setPortraits] = useState<Record<string, string>>({}); // of the witnesses, for the case file
@@ -80,11 +81,12 @@ export default function App() {
     return (
       <ApiKeyGate>
         <TrialView
-          paused={settingsOpen || caseFileOpen}
+          paused={settingsOpen || caseFileOpen || opponentLeft}
           onOpenCaseFile={openCaseFile}
           onOpenSettings={openSettings}
           onFinish={finishTrial}
         />
+        {opponentLeft && <OpponentLeft onLeave={reset} />}
         {modals}
       </ApiKeyGate>
     );

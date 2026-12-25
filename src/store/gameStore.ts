@@ -31,7 +31,7 @@ import { witnessAnswer } from "../agents/witness";
 import { juryVerdict } from "../agents/jury";
 import { SETUP_STEPS } from "../game/setup";
 import { objectionLabel } from "../game/objections";
-import { errorForGuest, OpenRouterError } from "../llm/openrouter";
+import { errorForGuest } from "../llm/openrouter";
 import { createRoom, joinRoom } from "../multiplayer/peer";
 
 interface GameStore extends TrialState {
@@ -39,6 +39,7 @@ interface GameStore extends TrialState {
   multiplayerSend: null | ((msg: object) => void);
   roomCode: string | null;
   guestConnected: boolean;
+  opponentLeft: boolean; // a two-player game that can't go on
   pendingPrompt: null; // unused, kept for reset symmetry
 
   setRole: (role: Role) => void;
@@ -145,9 +146,18 @@ export const useGame = create<GameStore>((set, get) => {
   function withError<T>(fn: () => Promise<T>): Promise<T | void> {
     return fn().catch((e) => {
       if (e instanceof LeftGame) return;
-      const msg = e instanceof OpenRouterError ? e.message : (e as Error).message;
+      const msg = (e as Error).message || "Something went wrong. Please try again.";
       set({ error: msg, busy: false, busyLabel: "" });
     });
+  }
+
+  // The other player is gone, so whatever was running stops here. After the verdict it no longer matters.
+  function opponentGone() {
+    if (get().verdict) return;
+    game++;
+    peerDestroy?.();
+    peerDestroy = null;
+    set({ opponentLeft: true, busy: false, busyLabel: "" });
   }
 
   // Send action to host (guest only).
@@ -372,6 +382,7 @@ export const useGame = create<GameStore>((set, get) => {
     multiplayerSend: null,
     roomCode: null,
     guestConnected: false,
+    opponentLeft: false,
     pendingPrompt: null,
 
     setRole: (role) => set({ playerRole: role }),
@@ -390,11 +401,15 @@ export const useGame = create<GameStore>((set, get) => {
           },
           (msg) => {
             const m = msg as { type: string; name: string; payload: Record<string, unknown> };
-            if (m.type === "action") handleGuestAction(m);
+            if (m.type === "action" && mine === game) handleGuestAction(m);
           },
+          () => { if (mine === game) opponentGone(); },
         );
         room.then((r) => { if (mine !== game) r.destroy(); }).catch(() => {});
-        const handle = await live(room);
+        const handle = await live(room.catch(() => {
+          if (mine === game) set({ multiplayerRole: null });
+          throw new Error("Couldn't create a room. Check your connection and try again.");
+        }));
         peerDestroy = handle.destroy;
 
         // Auto-broadcast every state change to guest.
@@ -425,7 +440,7 @@ export const useGame = create<GameStore>((set, get) => {
               multiplayerSend: get().multiplayerSend,
             });
           }
-        });
+        }, () => { if (mine === game) opponentGone(); });
         room.then((r) => { if (mine !== game) r.destroy(); }).catch(() => {});
         const handle = await live(room);
         peerDestroy = handle.destroy;
@@ -541,7 +556,7 @@ export const useGame = create<GameStore>((set, get) => {
       broadcastUnsub = null;
       peerDestroy?.();
       peerDestroy = null;
-      set({ ...initial, multiplayerSend: null, roomCode: null, guestConnected: false, pendingPrompt: null });
+      set({ ...initial, multiplayerSend: null, roomCode: null, guestConnected: false, opponentLeft: false, pendingPrompt: null });
     },
 
     dismissError: () => set({ error: null }),

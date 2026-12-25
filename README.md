@@ -2,7 +2,7 @@
 
 An LLM-powered courtroom trial game. You play a **prosecutor** or **defense attorney**; every other participant — witnesses, opposing counsel, the judge, and the jury — is an AI agent.
 
-The trial plays out in a 3D courtroom full of robots. Generate a case, examine witnesses, object, give opening and closing arguments, and let the jury decide. Find out at the end whether the defendant was actually guilty.
+The trial plays out in a 3D courtroom full of robots, where the only humans are the players. Generate a case, examine witnesses, object, give opening and closing arguments, and let the jury decide. Find out at the end whether the defendant was actually guilty.
 
 **Live:** https://quasarbright.github.io/clanker-court/
 

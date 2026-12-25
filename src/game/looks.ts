@@ -57,6 +57,8 @@ const BY_ROLE: [RegExp, Hat, Prop][] = [
   [/owner|ceo|executive|investor|heir|mogul|baron|partner/, "topHat", "cane"],
   [/employee|colleague|coworker|staff|intern/, "none", "lanyard"],
 ];
+// Work clothes: two people with the same job may both wear these.
+const UNIFORM: Hat[] = ["scarf", "chefHat", "headMirror", "hardHat", "policeCap"];
 const PLAIN_HATS: Hat[] = ["none", "bow", "beanie", "flatCap", "sunHat", "beret"];
 const PLAIN_PROPS: Prop[] = ["none", "flower", "book", "newspaper", "cane"];
 
@@ -92,17 +94,22 @@ export function buildLooks(witnesses: CaseFile["witnesses"], suggested?: unknown
     const raw = all[w.id];
     const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const job = BY_ROLE.find(([re]) => re.test(w.role.toLowerCase()));
-    let hat = oneOf(HATS, s.hat) ?? job?.[1] ?? PLAIN_HATS[h % PLAIN_HATS.length];
-    let prop = oneOf(PROPS, s.prop) ?? job?.[2] ?? PLAIN_PROPS[(h >>> 4) % PLAIN_PROPS.length];
+    const fresh = <T extends string>(list: readonly T[], n: number) => {
+      const left = list.filter((x) => x === "none" || !used.has(x));
+      return left[n % left.length];
+    };
+    let hat = oneOf(HATS, s.hat) ?? job?.[1] ?? fresh(PLAIN_HATS, h);
+    let prop = oneOf(PROPS, s.prop) ?? job?.[2] ?? fresh(PLAIN_PROPS, h >>> 4);
     // Two guards can both wear the cap, but then only one of them carries the keys.
-    if (hat !== "none" && used.has(hat) && !job) hat = "none";
+    if (hat !== "none" && used.has(hat) && !(job && UNIFORM.includes(hat))) hat = fresh(PLAIN_HATS, h);
     if (prop !== "none" && used.has(prop)) prop = "none";
     used.add(hat).add(prop);
-    let extra = oneOf(EXTRAS, s.extra) ?? EXTRAS[(h >>> 8) % EXTRAS.length];
+    let extra = oneOf(EXTRAS, s.extra) ?? fresh(EXTRAS, h >>> 8);
     // A low brim, glasses and raised eyebrows don't all fit on one face.
     if (extra === "glasses" && (hat === "policeCap" || hat === "headMirror")) extra = "none";
     // Someone with nothing else to tell them apart gets at least one small thing.
     if (hat === "none" && prop === "none" && extra === "none") extra = "bowTie";
+    used.add(extra);
     looks[w.id] = {
       head: headFor(hat, start + i),
       color: WITNESS_COLORS[(start + i * 3) % WITNESS_COLORS.length],
