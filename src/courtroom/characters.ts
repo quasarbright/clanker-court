@@ -98,7 +98,7 @@ export interface Face {
 // other in at least two of brows, eyes and mouth. A stronger or weaker version of the same face just looks the same.
 const MOODS = {
   firm: { brow: [0.06, -0.03], eye: 1, mouth: "wide" },
-  annoyed: { brow: [0.34, 0], eye: 1, narrow: 0.35, mouth: "small" },
+  annoyed: { brow: [0.3, -0.01], eye: 1, narrow: 0.35, mouth: "small" },
   sad: { brow: [-0.36, 0], eye: 0.95, narrow: 0.12, mouth: "frown" },
   scared: { brow: [-0.3, 0.05], eye: 1.2, mouth: "wobble" },
   surprised: { brow: [-0.06, 0.075], eye: 1.15, mouth: "o" },
