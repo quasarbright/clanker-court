@@ -5,11 +5,10 @@ import { FACES, HEADS, carriedIn, randomTweak } from "./characters";
 import { V, bake, ball, box, cyl, dispose, link, mesh, paint, polygon, roundRect, slab, tube } from "./bake";
 import type { Vec } from "./bake";
 import { HEAD_Y, HUMAN_SCALE, humanArm, humanBody, humanBrowAt, humanBrows, humanEyeY, humanEyes, humanHead, humanMouth, humanMouthAt } from "./human";
-import { BELL, GOLD, GUNMETAL, addExtra, addHat, addWornProp, isWorn } from "./wear";
+import { GOLD, GUNMETAL, PLATE, addExtra, addHat, addPlate, addSkull, addWornProp, isWorn } from "./wear";
 import { addCarriedByRobot, addHeldProp } from "./hold";
 
 const DARK = "#22222a";
-const PLATE = "#f6f2ea";
 const INK = "#17171d";
 const LEG = 0.62;
 
@@ -240,9 +239,17 @@ export class Robot {
       for (const s of [-1, 1]) slab(polygon([[s * 0.02, 1], [s * 0.25, 1.05], [s * 0.16, 0.74]]), 0.02, "#a3a7ab", [0, 0, z], b, 0.008);
     }
     if (c.outfit === "panel") {
-      slab(roundRect(0.5, 0.4, 0.08), 0.02, PLATE, [0, 0.5, z - 0.01], b);
-      ["#d5635a", "#e3b34c", "#6fae62"].forEach((p, i) => ball(0.045, p, [-0.13 + i * 0.13, 0.58, z + 0.025], b, undefined, 12));
-      slab(roundRect(0.3, 0.05, 0.02), 0.01, GUNMETAL, [0, 0.42, z + 0.02], b, 0.003);
+      // A gauge. The needle never moves and points the same way on everybody, so nobody can take
+      // it for a lie detector.
+      const y = 0.52;
+      cyl(0.21, 0.21, 0.05, GUNMETAL, [0, y, z], b, 40).rotation.x = Math.PI / 2;
+      cyl(0.17, 0.17, 0.05, PLATE, [0, y, z + 0.008], b, 40).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI * (0.1 + 0.2 * i), c = Math.cos(a), q = Math.sin(a);
+        link(V(c * 0.115, y + q * 0.115, z + 0.034), V(c * 0.135, y + q * 0.135, z + 0.034), 0.009, INK, b, 6);
+      }
+      link(V(0, y - 0.03, z + 0.04), V(0.07, y + 0.075, z + 0.04), 0.013, "#d5635a", b, 8);
+      ball(0.028, GUNMETAL, [0, y - 0.03, z + 0.04], b, undefined, 12);
     }
     if (c.badge) {
       cyl(0.13, 0.13, 0.03, "#f7f4ec", [0.18, 0.72, z], b).rotation.x = Math.PI / 2;
@@ -257,16 +264,9 @@ export class Robot {
     if (this.c.person) return humanHead(this.c.person);
     const c = this.c, H = new THREE.Group(), skin = this.skin;
     const [w, h, d, r] = HEADS[c.head], zf = d / 2;
-    const seg = c.head === "juror" ? 3 : 5;
-    if (c.head === "can") cyl(w / 2, w / 2, h, skin, [0, 0, 0], H, 40);
-    else if (c.head === "bell") {
-      const pts = new THREE.SplineCurve(BELL.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(24);
-      mesh(new THREE.LatheGeometry(pts, 36), skin, [0, 0, 0], H).scale.z = d / 1.04;
-      cyl(0.42, 0.42, 0.02, skin, [0, -h / 2 + 0.01, 0], H).scale.z = d / 1.04;
-    } else mesh(new RoundedBoxGeometry(w, h, d, seg, r), skin, [0, 0, 0], H);
-    const can = c.head === "can", deep = r > 0.22 ? 0.2 : 0;
-    const pw = w * (can || c.head === "bell" ? 0.72 : 0.8), ph = h * 0.7;
-    slab(roundRect(pw, ph, Math.min(0.16, ph * 0.3)), can ? 0.12 : 0.05 + deep, PLATE, [0, -0.01 * h, zf - 0.02 - deep - (can ? 0.07 : 0)], H, 0.02);
+    const size = { ...this.size, r, shape: c.head };
+    addSkull(size, skin, H, c.head === "juror" ? 3 : 5);
+    addPlate(size, H);
     for (const s of [-1, 1]) {
       cyl(0.17, 0.17, 0.12, GUNMETAL, [s * (w / 2 + 0.02), 0, 0], H).rotation.z = Math.PI / 2;
       cyl(0.1, 0.1, 0.15, skin, [s * (w / 2 + 0.03), 0, 0], H).rotation.z = Math.PI / 2;
@@ -284,7 +284,7 @@ export class Robot {
         ball(0.075, tip, [0, t + L + 0.05, 0], H);
       }
     }
-    if (c.hat) addHat(c.hat, { ...this.size, r, shape: c.head }, H);
+    if (c.hat) addHat(c.hat, size, H);
     if (c.extra === "glasses" || c.extra === "goldGlasses" || c.extra === "mustache") addExtra(c.extra, this.size, zf, H, H);
     return H;
   }
@@ -340,7 +340,7 @@ function adjust(part: THREE.Object3D, [x, y]: [number, number], angle: number, d
   part.rotation.z = angle;
   part.position.set(x + dx - (c * x * sx - q * y * sy), y + dy - (q * x * sx + c * y * sy), 0);
 }
-// Any higher and a brow would leave the face plate.
+// Any higher and a brow would leave the face plate, or run into a hat.
 const browTop = (h: number) => 0.34 * h - 0.025;
 function browAt(w: number, h: number, f: Face, s: number, person: boolean): [number, number] {
   if (person) return humanBrowAt(f, s);

@@ -62,9 +62,10 @@ const UNIFORM: Hat[] = ["scarf", "chefHat", "headMirror", "hardHat", "policeCap"
 const PLAIN_HATS: Hat[] = ["none", "bow", "beanie", "flatCap", "sunHat", "beret"];
 const PLAIN_PROPS: Prop[] = ["none", "flower", "book", "newspaper", "cane"];
 
-// Hats that wrap the head need a round one, or its corners poke out.
+// Hats that wrap the head need a round one. On a square head they turn into lids.
 export const HUGS: Partial<Record<Hat, readonly WitnessHead[]>> = {
   scarf: ["egg"], hardHat: ["egg", "can", "bell"], beanie: ["egg", "can", "bell"],
+  policeCap: ["egg", "can", "bell"], headMirror: ["egg", "can", "bell"],
 };
 function headFor(hat: Hat, n: number): WitnessHead {
   const heads = HUGS[hat] ?? WITNESS_HEADS;

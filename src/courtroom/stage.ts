@@ -272,14 +272,15 @@ export class Stage {
   }
 
   // A small picture of a witness, drawn from the same robot that takes the stand.
-  portrait(who: Look | "defendant", px = 112, holding = false): string {
+  portrait(who: Look | "defendant", px = 112, holding = false, turn = -0.28, above = 0): string {
     const c: Character = who === "defendant" ? DEFENDANT : witnessCharacter(who);
     const r = new Robot(c, { arms: holding, legs: false });
     if (holding) r.setPose("hold");
-    r.root.rotation.y = -0.28;
+    r.root.rotation.y = turn;
     const { scene, camera } = this.portraits;
     scene.add(r.root);
-    camera.position.set(0, holding ? 1.6 : 1.95, holding ? 7.4 : 5.9);
+    const far = holding ? 7.4 : 5.9;
+    camera.position.set(0, (holding ? 1.6 : 1.95) + far * Math.sin(above), far * Math.cos(above));
     camera.lookAt(0, holding ? 1.25 : 1.82, 0);
     const g = this.renderer, old = g.getSize(new THREE.Vector2());
     g.setPixelRatio(1);
