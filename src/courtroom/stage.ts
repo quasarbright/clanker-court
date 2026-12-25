@@ -570,10 +570,13 @@ export class Stage {
     const { w: W, h: H } = this.size, { from, at, fit, frame } = this.aim, c = this.camera;
     const d = from.distanceTo(at);
     const half = Math.max((fit[1] * H) / (frame.h * 2 * d), (fit[0] * H) / (frame.w * 2 * d));
-    c.fov = Math.min(100, THREE.MathUtils.radToDeg(2 * Math.atan(half)));
+    const widest = Math.tan(THREE.MathUtils.degToRad(50));
+    c.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.min(half, widest)));
     c.aspect = W / H;
+    // When the controls leave only a strip and the lens can't go wider, keep the heads and lose the feet.
+    const seen = (2 * d * widest * frame.h) / H, up = Math.max(0, (fit[1] - seen) / 2);
     c.position.copy(from);
-    c.lookAt(at);
+    c.lookAt(at.x, at.y + up, at.z);
     c.setViewOffset(W, H, W / 2 - (frame.x + frame.w / 2), H / 2 - (frame.y + frame.h / 2), W, H);
     this.renderer.render(this.scene, c);
   }

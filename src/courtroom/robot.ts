@@ -122,6 +122,10 @@ export class Robot {
     const arm = this.poseName === "point" && this.opts.pointsLeft ? p.left : p.right;
     arm.rotation.x = t * (this.poseName === "gavel" ? 0.75 : 0.9);
   }
+  // Keep shadows off the face, such as a hat's: a dark face would make one witness look guilty.
+  lightHead() {
+    this.head.traverse((o) => { o.receiveShadow = false; });
+  }
   // Where the middle of the hand on side `s` is with the arms down, for something carried in it.
   grip(s: -1 | 1): Vec {
     return this.c.person ? [s * 0.51, 0.87, 0.11] : [s * 0.69, 0.78, 0.12];
@@ -321,7 +325,7 @@ function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
   const y = -0.2 * h, ink = paint(INK, 0.5), tongue = "#d5635a";
   if (mouth === "flat") link(V(-0.09, y, 0), V(0.09, y, 0), 0.017, ink, g, 8);
   if (mouth === "small") link(V(-0.045, y, 0), V(0.045, y, 0), 0.02, ink, g, 8);
-  if (mouth === "smile") tube([[-0.12, y + 0.03, 0], [0, y - 0.03, 0], [0.12, y + 0.03, 0]], 0.017, ink, g);
+  if (mouth === "smile") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.04, y - 0.03 + 0.06 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
   if (mouth === "wobble") tube([[-0.15, y, 0], [-0.08, y + 0.035, 0], [0, y - 0.02, 0], [0.08, y + 0.035, 0], [0.15, y - 0.01, 0]], 0.018, ink, g);
   if (mouth === "o") ball(1, ink, [0, y, 0], g, [0.065, 0.085, 0.015]);
   if (mouth === "open") {

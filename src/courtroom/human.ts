@@ -372,7 +372,7 @@ const UPPER = 0.49, FORE = 0.46;
 
 export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolean): THREE.Group {
   const p = c.person!, [working, other] = POSES[pose] ?? POSES.desk!;
-  const carries = s < 0 && c.prop === "folder" && pose === "stand";
+  const carries = s < 0 && c.prop === "folder" && (pose === "stand" || pose === "hang"); // the folder, against the chest
   const a = carries ? CLASP : (pose === "point" && pointsLeft ? s < 0 : s > 0) ? working : other;
   const side = ([x, y, z]: Vec) => V(x * s, y, z);
   const S = V(s * (0.375 * p.shoulders - 0.035), 1.135, -0.01);
@@ -400,12 +400,12 @@ export function humanArm(c: Character, pose: Pose, s: -1 | 1, pointsLeft: boolea
   }
   // The wrist bends from the forearm into the palm, with no edge between them.
   limb(E.clone().lerp(W, 0.74), W, W.clone().addScaledVector(side(a.fingers).normalize(), 0.065), [0.0535, 0.05, 0.027], skin, arm, 0.055);
-  // With the arms down, the outer hand is closed around the folder or the briefcase.
-  const grips = pose === "hang" && s === (c.prop === "folder" ? -1 : 1);
+  // With the arms down, the outer hand is closed around the briefcase.
+  const grips = pose === "hang" && s > 0 && c.prop !== "folder";
   hand(W, side(a.fingers), side(a.palm), s, grips ? "fist" : a.hand, skin, arm);
   if (carries) {
     const f = new THREE.Group();
-    f.position.set(-0.13, 0.8, 0.265);
+    f.position.set(-0.13, 0.8, 0.28);
     f.rotation.set(-0.06, 0, 0.1);
     arm.add(f);
     box(0.46, 0.6, 0.035, "#c9a25c", [0, 0, 0], f, 0.012);

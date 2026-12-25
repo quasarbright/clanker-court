@@ -29,8 +29,9 @@ import { counselObjection, counselQuestion, counselStatement } from "../agents/c
 import { judgeRuling } from "../agents/judge";
 import { witnessAnswer } from "../agents/witness";
 import { juryVerdict } from "../agents/jury";
+import { SETUP_STEPS } from "../game/setup";
 import { objectionLabel } from "../game/objections";
-import { errorForGuest, OpenRouterError } from "../llm/openrouter";
+import { errorForGuest } from "../llm/openrouter";
 import { createRoom, joinRoom } from "../multiplayer/peer";
 
 interface GameStore extends TrialState {
@@ -38,6 +39,7 @@ interface GameStore extends TrialState {
   multiplayerSend: null | ((msg: object) => void);
   roomCode: string | null;
   guestConnected: boolean;
+  opponentLeft: boolean; // a two-player game that can't go on
   pendingPrompt: null; // unused, kept for reset symmetry
 
   setRole: (role: Role) => void;
@@ -107,6 +109,21 @@ function withoutRuling(explanation: string): string {
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
+// Counts the games started in this tab. An AI reply that comes back after the player has left its
+// game must not land in the next one.
+let game = 0;
+class LeftGame extends Error {}
+async function live<T>(work: Promise<T>): Promise<T> {
+  const mine = game;
+  try {
+    const out = await work;
+    if (mine === game) return out;
+  } catch (e) {
+    if (mine === game) throw e;
+  }
+  throw new LeftGame();
+}
+
 // Subscription cleanup for host broadcast.
 let broadcastUnsub: (() => void) | null = null;
 // Peer destroy handle for cleanup on reset.
@@ -128,9 +145,19 @@ export const useGame = create<GameStore>((set, get) => {
 
   function withError<T>(fn: () => Promise<T>): Promise<T | void> {
     return fn().catch((e) => {
-      const msg = e instanceof OpenRouterError ? e.message : (e as Error).message;
+      if (e instanceof LeftGame) return;
+      const msg = (e as Error).message || "Something went wrong. Please try again.";
       set({ error: msg, busy: false, busyLabel: "" });
     });
+  }
+
+  // The other player is gone, so whatever was running stops here. After the verdict it no longer matters.
+  function opponentGone() {
+    if (get().verdict) return;
+    game++;
+    peerDestroy?.();
+    peerDestroy = null;
+    set({ opponentLeft: true, busy: false, busyLabel: "" });
   }
 
   // Send action to host (guest only).
@@ -146,14 +173,14 @@ export const useGame = create<GameStore>((set, get) => {
 
     if (decision.reason && decision.sustained == null) {
       set({ busy: true, busyLabel: "The judge is ruling..." });
-      const ruling = await judgeRuling(
+      const ruling = await live(judgeRuling(
         s.caseFile!,
         s.personas!.judge,
         exam.stage,
         exam.pendingQuestion!,
         decision.reason,
         exam.directSummary,
-      );
+      ));
       set({
         exam: { ...exam, decision: { ...decision, sustained: !!ruling.sustained } },
         transcript: [
@@ -180,7 +207,7 @@ export const useGame = create<GameStore>((set, get) => {
     } else {
       set({ busy: true, busyLabel: `${exam.witnessName} is answering...` });
       const brief = s.briefs.find((b) => b.poiId === exam.witnessId)!;
-      const answer = await witnessAnswer(brief, exam.pendingQuestion!, recentEntries());
+      const answer = await live(witnessAnswer(brief, exam.pendingQuestion!, recentEntries()));
       outcome = entry("answer", exam.witnessName, answer, { at: contextOf(exam) });
     }
 
@@ -223,7 +250,7 @@ export const useGame = create<GameStore>((set, get) => {
     if (s.phase === "verdict") {
       if (s.verdict) return true;
       set({ busy: true, busyLabel: "The jury is deliberating..." });
-      const v = await juryVerdict(s.personas!.jury, s.transcript);
+      const v = await live(juryVerdict(s.personas!.jury, s.transcript));
       set({
         verdict: v,
         transcript: [
@@ -244,14 +271,14 @@ export const useGame = create<GameStore>((set, get) => {
     if (s.phase === "prosecutionOpening" || s.phase === "defenseOpening") {
       const side: Side = s.phase === "prosecutionOpening" ? "prosecution" : "defense";
       set({ busy: true, busyLabel: `${speakerLabel(side)} is giving an opening...` });
-      const text = await counselStatement(npcCtx(), "opening", s.transcript);
+      const text = await live(counselStatement(npcCtx(), "opening", s.transcript));
       set({ busy: false, busyLabel: "", ...appendStatement(get(), side, "opening", text) });
       return false;
     }
     if (s.phase === "prosecutionClosing" || s.phase === "defenseClosing") {
       const side: Side = s.phase === "prosecutionClosing" ? "prosecution" : "defense";
       set({ busy: true, busyLabel: `${speakerLabel(side)} is giving a closing...` });
-      const text = await counselStatement(npcCtx(), "closing", s.transcript);
+      const text = await live(counselStatement(npcCtx(), "closing", s.transcript));
       set({ busy: false, busyLabel: "", ...appendStatement(get(), side, "closing", text) });
       return false;
     }
@@ -270,13 +297,13 @@ export const useGame = create<GameStore>((set, get) => {
       }
       if (exam.pendingQuestion == null) {
         set({ busy: true, busyLabel: `${speakerLabel(exam.examiner)} is questioning...` });
-        const res = await counselQuestion(
+        const res = await live(counselQuestion(
           npcCtx(),
           exam.stage,
           exam.witnessName,
           s.transcript,
           exam.questionCount,
-        );
+        ));
         if (res.question == null) {
           set({ busy: false, busyLabel: "", ...endStage(get(), exam) });
         } else {
@@ -297,7 +324,7 @@ export const useGame = create<GameStore>((set, get) => {
         return false;
       }
       set({ busy: true, busyLabel: `${speakerLabel(opposite(exam.examiner))} is considering an objection...` });
-      const dec = await counselObjection(npcCtx(), exam.stage, exam.pendingQuestion, s.transcript);
+      const dec = await live(counselObjection(npcCtx(), exam.stage, exam.pendingQuestion, s.transcript));
       decideObjection(dec.object ? dec.reason : null);
       return false;
     }
@@ -355,14 +382,16 @@ export const useGame = create<GameStore>((set, get) => {
     multiplayerSend: null,
     roomCode: null,
     guestConnected: false,
+    opponentLeft: false,
     pendingPrompt: null,
 
     setRole: (role) => set({ playerRole: role }),
 
     hostGame: (role: Role) =>
       withError(async () => {
-        set({ playerRole: role, multiplayerRole: "host", busy: true, busyLabel: "Creating room..." });
-        const handle = await createRoom(
+        const mine = game;
+        set({ playerRole: role, multiplayerRole: "host", busy: true, busyLabel: "Creating room...", error: null });
+        const room = createRoom(
           (send) => {
             // Guest connected
             const guestRole: Role = role === "prosecutor" ? "defense" : "prosecutor";
@@ -372,9 +401,15 @@ export const useGame = create<GameStore>((set, get) => {
           },
           (msg) => {
             const m = msg as { type: string; name: string; payload: Record<string, unknown> };
-            if (m.type === "action") handleGuestAction(m);
+            if (m.type === "action" && mine === game) handleGuestAction(m);
           },
+          () => { if (mine === game) opponentGone(); },
         );
+        room.then((r) => { if (mine !== game) r.destroy(); }).catch(() => {});
+        const handle = await live(room.catch(() => {
+          if (mine === game) set({ multiplayerRole: null });
+          throw new Error("Couldn't create a room. Check your connection and try again.");
+        }));
         peerDestroy = handle.destroy;
 
         // Auto-broadcast every state change to guest.
@@ -389,8 +424,10 @@ export const useGame = create<GameStore>((set, get) => {
 
     joinGame: (roomCode: string) =>
       withError(async () => {
-        set({ multiplayerRole: "guest", busy: true, busyLabel: "Connecting to host..." });
-        const handle = await joinRoom(roomCode, (msg) => {
+        set({ multiplayerRole: "guest", busy: true, busyLabel: "Connecting to host...", error: null });
+        const mine = game;
+        const room = joinRoom(roomCode, (msg) => {
+          if (mine !== game) return;
           const m = msg as { type: string; guestRole?: Role; state?: TrialState };
           if (m.type === "init" && m.guestRole) {
             set({ playerRole: m.guestRole, busyLabel: "Waiting for host to start..." });
@@ -403,21 +440,23 @@ export const useGame = create<GameStore>((set, get) => {
               multiplayerSend: get().multiplayerSend,
             });
           }
-        });
+        }, () => { if (mine === game) opponentGone(); });
+        room.then((r) => { if (mine !== game) r.destroy(); }).catch(() => {});
+        const handle = await live(room);
         peerDestroy = handle.destroy;
         set({ multiplayerSend: handle.send });
       }) as Promise<void>,
 
     generateCase: (prompt?: string) =>
       withError(async () => {
-        set({ busy: true, busyLabel: "Generating the true story...", error: null });
-        const story = await generateStory(prompt);
-        set({ trueStory: story, busyLabel: "Building witness minds..." });
-        const briefs = await buildAllBriefs(story);
-        set({ briefs, busyLabel: "Compiling the police case file..." });
-        const caseFile = await buildCaseFile(story);
-        set({ caseFile, busyLabel: "Seating the court..." });
-        const { personas, looks } = await buildPersonas(caseFile, get().playerRole);
+        set({ busy: true, busyLabel: SETUP_STEPS[0], error: null });
+        const story = await live(generateStory(prompt));
+        set({ trueStory: story, busyLabel: SETUP_STEPS[1] });
+        const briefs = await live(buildAllBriefs(story));
+        set({ briefs, busyLabel: SETUP_STEPS[2] });
+        const caseFile = await live(buildCaseFile(story));
+        set({ caseFile, busyLabel: SETUP_STEPS[3] });
+        const { personas, looks } = await live(buildPersonas(caseFile, get().playerRole));
         set({ personas, looks, phase: "caseFile", busy: false, busyLabel: "" });
       }) as Promise<void>,
 
@@ -512,11 +551,12 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     reset: () => {
+      game++;
       broadcastUnsub?.();
       broadcastUnsub = null;
       peerDestroy?.();
       peerDestroy = null;
-      set({ ...initial, multiplayerSend: null, roomCode: null, guestConnected: false, pendingPrompt: null });
+      set({ ...initial, multiplayerSend: null, roomCode: null, guestConnected: false, opponentLeft: false, pendingPrompt: null });
     },
 
     dismissError: () => set({ error: null }),

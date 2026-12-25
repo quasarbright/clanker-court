@@ -32,7 +32,7 @@ function panels(w: number, h: number, parent: THREE.Object3D, n: number) {
   box(w + 0.02, 0.14, 0.18, W2, [0, 0.07, 0.03], parent, 0.02);
 }
 
-function doors(R: THREE.Object3D, at: Vec, yaw: number) {
+export function doors(R: THREE.Object3D, at: Vec, yaw: number) {
   const g = group(R, at, yaw);
   box(2.7, 4.3, 0.2, W3, [0, 2.15, 0.05], g, 0.04);
   for (const s of [-1, 1]) {
