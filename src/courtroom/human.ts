@@ -227,7 +227,7 @@ function hair(p: Person, s: Solid, H: Group) {
       for (let i = 0; i < n; i++) {
         const y = 0.4 - (i / n) * 0.62, a = i * 2.39996, deg = Math.abs(((a * 180) / Math.PI + 180) % 360 - 180);
         const k = line.findIndex((q) => q[0] >= deg), low = k < 1 ? line[0][1] : line[k][1];
-        if (y < low + 0.035) continue;
+        if (y < low + 0.06) continue;
         const [x, , z] = s.point(a, Math.min(y, 0.33), 0.055), r = 0.088 + 0.022 * Math.sin(i * 5.1);
         const o = ball(r, i % 3 ? c : dark, [x, y + 0.04, z], H, [1, 0.86, 1], 14);
         o.rotation.set(i, i * 2, 0);
@@ -261,7 +261,7 @@ export function humanEyes(g: Group, p: Person, size: number) {
 export function humanBrows(g: Group, p: Person, f: Face) {
   const s = skull(p), [angle, lift] = f.brow ?? [0, 0], c = paint(shade(p.hair, 0.85), 0.8);
   for (const a of [-1, 1]) {
-    const y = EYE_Y + 0.064 * f.eye + 0.047 + lift * 0.6, t = angle * a, x = a * 0.12 * p.face;
+    const y = Math.min(0.152, EYE_Y + 0.064 * f.eye + 0.047 + lift * 0.6), t = angle * a, x = a * 0.12 * p.face;
     const pts = [-1, 0, 1].map((k) => {
       const px = x + k * 0.058 * Math.cos(t), py = y + k * 0.058 * Math.sin(t) + (k ? 0 : 0.008);
       return V(px, py, s.front(px, py) + 0.006);
