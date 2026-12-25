@@ -90,7 +90,8 @@ export class Stage {
   private briefcase: THREE.Object3D;
   private swing: { robot: Robot; start: number; kind: "raise" | "gavel" } | null = null;
   private raf = 0;
-  private timers = { talk: 0, blink: 0 };
+  private timers = { talk: 0, blink: 0, face: 0 };
+  private leans: { robot: Robot; start: number; from: number }[] = []; // heads tipping to one side
   private talking = false;
   private pixelRatio: number;
   private frames: number[] = [];
@@ -178,6 +179,7 @@ export class Stage {
   show(shot: Shot) {
     const before = this.shot, viewBefore = before && this.view;
     this.shot = shot;
+    clearTimeout(this.timers.face);
     for (const r of this.everyone()) r.setBlink(false);
     this.setTalking(false);
 
@@ -198,7 +200,9 @@ export class Stage {
     else {
       if (viewBefore === this.view) this.hideStragglers();
       else this.showEveryone();
-      this.setFaces({ ...shot, faces: { ...before.faces, ...shot.faces } });
+      const faces = { ...shot, faces: { ...before.faces, ...shot.faces } };
+      if (viewBefore === this.view) this.changeFaces(faces);
+      else this.setFaces(faces);
       this.setPoses({ ...shot, poses: { ...before.poses, ...shot.poses } });
     }
     this.entering = cut ? null : arrive;
@@ -319,6 +323,7 @@ export class Stage {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.timers.talk);
     clearTimeout(this.timers.blink);
+    clearTimeout(this.timers.face);
     this.renderer.domElement.removeEventListener("webglcontextrestored", this.onRestored);
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     this.scene.environment?.dispose();
@@ -404,13 +409,41 @@ export class Stage {
     return this.narrow && s.narrowView ? s.narrowView : s.view;
   }
 
-  private setFaces(shot: Shot) {
+  private facesFor(shot: Shot): [Robot, FaceName][] {
     const face = (seat: Seat): FaceName => shot.faces[seat] ?? "neutral";
-    for (const who of ["judge", "prosecutor", "defense"] as const) this.people[who].setFace(face(who));
-    const defendantTestifies = shot.witnessId === this.defendantId;
-    this.people.defendant.setFace(defendantTestifies && shot.faces.witness ? shot.faces.witness : face("defendant"));
-    this.witness(shot.witnessId)?.setFace(face("witness"));
-    this.jurors.forEach((j, i) => j.setFace(shot.jurorFaces?.[i] ?? (i === FOREMAN ? face("jury") : "neutral"))); // the foreman speaks
+    const { judge, prosecutor, defense, defendant } = this.people, w = this.witness(shot.witnessId);
+    const testifies = shot.witnessId === this.defendantId;
+    return [
+      [judge, face("judge")], [prosecutor, face("prosecutor")], [defense, face("defense")],
+      [defendant, testifies && shot.faces.witness ? shot.faces.witness : face("defendant")],
+      ...(w ? [[w, face("witness")] as [Robot, FaceName]] : []),
+      ...this.jurors.map((j, i): [Robot, FaceName] => [j, shot.jurorFaces?.[i] ?? (i === FOREMAN ? face("jury") : "neutral")]), // the foreman speaks
+    ];
+  }
+
+  private setFaces(shot: Shot) {
+    this.leans = [];
+    for (const [r, name] of this.facesFor(shot)) {
+      r.setFace(name);
+      r.lean = r.leaning;
+    }
+  }
+
+  // In plain sight, a face changes behind a blink, and the head tips over gently.
+  private changeFaces(shot: Shot) {
+    const speaker = this.speaker(), changing = this.facesFor(shot).filter(([r, name]) => r.expression !== name);
+    const listeners = changing.filter(([r]) => r !== speaker);
+    for (const [r, name] of changing) if (r === speaker) r.setFace(name);
+    if (!listeners.length) return;
+    for (const [r] of listeners) r.setBlink(true);
+    this.timers.face = window.setTimeout(() => {
+      for (const [r, name] of listeners) {
+        r.setFace(name);
+        r.setBlink(false);
+        if (r.lean !== r.leaning) this.leans.push({ robot: r, start: performance.now(), from: r.lean });
+      }
+      this.invalidate();
+    }, 90);
   }
 
   private speaker(): Robot | null {
@@ -537,6 +570,14 @@ export class Stage {
       this.renderer.shadowMap.needsUpdate = true;
       if (t === 1) this.standing = null;
       else this.invalidate();
+    }
+    if (this.leans.length) {
+      for (const { robot, start, from } of this.leans) {
+        robot.lean = from + (robot.leaning - from) * ease(Math.min(1, Math.max(0, (now - start) / 260)));
+      }
+      this.leans = this.leans.filter((l) => now - l.start < 260);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.invalidate();
     }
     if (this.swing) {
       const { robot, start, kind } = this.swing;

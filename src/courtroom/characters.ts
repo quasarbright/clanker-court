@@ -87,6 +87,7 @@ export type Mouth = "flat" | "open" | "wobble" | "smile" | "frown" | "skew" | "o
 export interface Face {
   brow: [angle: number, lift: number] | null;
   raise?: number; // lifts one brow and lowers the other
+  lean?: number; // tips the head to one side
   eye: number; // size
   mouth: Mouth;
   closed?: Mouth; // the mouth between words, and once they've finished
@@ -100,7 +101,7 @@ const MOODS = {
   scared: { brow: [-0.34, 0.05], eye: 1.1, mouth: "wobble" },
   surprised: { brow: [-0.06, 0.075], eye: 1.15, mouth: "o" },
   pleased: { brow: [0, 0.03], eye: 1.05, mouth: "smile" },
-  confused: { brow: [-0.1, 0.01], raise: 0.04, eye: 1, mouth: "skew" },
+  confused: { brow: [0, 0], raise: 0.05, lean: 0.087, eye: 1, mouth: "skew" },
 } satisfies Record<string, Face>;
 const talking = (f: Face): Face => ({ ...f, mouth: "open", closed: f.mouth });
 

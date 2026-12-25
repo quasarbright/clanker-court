@@ -98,6 +98,7 @@ if (q.has("parts")) {
     const list = cast.flatMap(([c, n]) => Array.from({ length: n }, () => {
       const r = new Robot(c, { arms: false });
       r.setFace(name);
+      r.lean = r.leaning;
       return r;
     }));
     // Everyone faces the camera, which is close.

@@ -273,7 +273,8 @@ export function TrialView({ paused, onOpenCaseFile, onOpenSettings, onFinish }: 
   // Once an answer has been read out and it's the player's question next, their lawyer comes into view.
   const myTurnToAsk = prompt?.kind === "question" && caughtUp && play.done;
   // Once a line has been read out, the camera may look at somebody reacting to it.
-  const said = entry ? (play.heard ? entry : null) : (heard[heard.length - 1] ?? null);
+  // Not once they've moved on to writing or choosing something.
+  const said = entry ? (play.heard ? entry : null) : prompt ? null : (heard[heard.length - 1] ?? null);
   const reaction = said && shotForReaction(said);
   const reacting = useReaction(reaction && said.id);
   const shot = useMemo(() => {

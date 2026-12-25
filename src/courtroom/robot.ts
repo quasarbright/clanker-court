@@ -78,6 +78,19 @@ export class Robot {
     this.tweak = randomTweak(name);
     this.showFace(FACES[name]);
   }
+  // How far the head tips for the face it's wearing, and how far it's tipped right now.
+  get leaning() {
+    return ((FACES[this.faceName] as Face).lean ?? 0) * this.tweak.flip;
+  }
+  get lean() {
+    return this.head.rotation.z;
+  }
+  set lean(z: number) {
+    this.head.rotation.z = z;
+  }
+  get expression() {
+    return this.faceName;
+  }
   // Open and close the mouth while the words are coming out.
   setTalking(open: boolean) {
     const f: Face = FACES[this.faceName];
@@ -90,7 +103,7 @@ export class Robot {
     this.eyes.scale.y = shut ? 0.08 : this.tweak.eyes[1];
   }
   turnHead(yaw: number, tilt = 0) {
-    this.head.rotation.set(tilt, yaw, 0);
+    this.head.rotation.set(tilt, yaw, this.head.rotation.z);
   }
   // Shift the eyes sideways on the face plate, to look at someone the head isn't quite turned to.
   look(x: number) {
@@ -157,12 +170,15 @@ export class Robot {
     }
     for (const [key, part] of this.faceParts) part.visible = wanted.includes(key);
     const { brows, eyes, mouth, flip } = this.tweak, person = this.c.person;
+    // Brows stay above the glasses, so the frames never cross them.
+    const rims = this.c.extra === "goldGlasses" ? 0.17 : this.c.extra === "glasses" ? 0.155 : 0;
+    const low = rims ? 0.03 * h + rims + 0.057 : 0;
     [-1, 1].forEach((s, i) => {
       const part = this.faceParts.get(wanted[2 + i]);
       if (!part) return;
-      const [angle, lift] = brows[i], up = (f.raise ?? 0) * s * flip;
+      const [angle, lift] = brows[i], raise = f.raise ?? 0, up = s === flip ? raise : -0.8 * raise;
       const at = browAt(w, h, f, s, !!person);
-      adjust(part, at, angle, 0, person ? (lift + up) * 0.6 : Math.min(lift + up, browTop(h) - at[1]));
+      adjust(part, at, angle, 0, person ? lift * 0.6 + up * 0.8 : Math.max(low, Math.min(browTop(h), at[1] + lift + up)) - at[1]);
     });
     const lean = f.mouth === "skew" ? flip : 1;
     adjust(this.faceParts.get(wanted[1])!, person ? humanMouthAt : [0, -0.2 * h], mouth.tilt, mouth.x, 0, mouth.w * lean, mouth.h);
@@ -325,7 +341,7 @@ function adjust(part: THREE.Object3D, [x, y]: [number, number], angle: number, d
   part.position.set(x + dx - (c * x * sx - q * y * sy), y + dy - (q * x * sx + c * y * sy), 0);
 }
 // Any higher and a brow would leave the face plate.
-const browTop = (h: number) => 0.34 * h - 0.035;
+const browTop = (h: number) => 0.34 * h - 0.025;
 function browAt(w: number, h: number, f: Face, s: number, person: boolean): [number, number] {
   if (person) return humanBrowAt(f, s);
   return [s * w * 0.2, Math.min(0.06 * h + 0.125 * f.eye + 0.075 + (f.brow?.[1] ?? 0), browTop(h))];
@@ -341,7 +357,7 @@ function buildMouth(g: THREE.Group, h: number, mouth: Face["mouth"]) {
   if (mouth === "small") link(V(-0.045, y, 0), V(0.045, y, 0), 0.02, ink, g, 8);
   if (mouth === "smile") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.04, y - 0.03 + 0.06 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
   if (mouth === "frown") tube([-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.03, y + 0.01 - 0.035 * (i / 3) ** 2, 0] as Vec), 0.017, ink, g, 32);
-  if (mouth === "skew") tube([[-0.085, y - 0.034, 0], [-0.045, y - 0.002, 0], [0.02, y + 0.012, 0], [0.08, y + 0.002, 0]], 0.017, ink, g);
+  if (mouth === "skew") link(V(-0.068, y - 0.018, 0), V(0.068, y + 0.018, 0), 0.018, ink, g, 8);
   if (mouth === "wobble") tube([[-0.12, y - 0.005, 0], [-0.062, y + 0.022, 0], [0, y - 0.014, 0], [0.062, y + 0.022, 0], [0.12, y - 0.008, 0]], 0.018, ink, g);
   if (mouth === "o") ball(1, ink, [0, y, 0], g, [0.05, 0.058, 0.015]);
   if (mouth === "open") {
