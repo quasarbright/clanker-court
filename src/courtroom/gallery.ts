@@ -5,6 +5,7 @@
 //   ?shot=<name>      one moment, on the real stage (names below)
 //   ?lineup=0,1.57    the lawyers standing in a row, turned by these angles
 //   &who= &pose= &face= &gap= &y= &h=   for the lineup: who, doing what, and how it's framed
+//   ?holding          everyone who carries something, with what they carry (&only=mop,folder)
 //   &humans=prosecutor,defense   which lawyers are people
 //   &hat= &prop= &extra= &head= &color=   change the witness
 //   &box=<px>         how much of the bottom the text box covers
@@ -12,8 +13,8 @@ import { EXTRAS, HATS, HUGS, PROPS, WITNESS_COLORS, WITNESS_HEADS } from "../gam
 import type { Look } from "../game/looks";
 import type { Lawyer, Shot } from "./direct";
 import { Stage } from "./stage";
-import { FACES, lawyerCharacter } from "./characters";
-import type { FaceName, Pose } from "./characters";
+import { FACES, JUDGE, lawyerCharacter, witnessCharacter } from "./characters";
+import type { Character, FaceName, Pose } from "./characters";
 import { Robot } from "./robot";
 
 const q = new URLSearchParams(location.search);
@@ -73,6 +74,28 @@ if (q.has("parts")) {
   PROPS.slice(1).forEach((prop) => add(prop, { ...plain, prop, head: "can", color: "#4fae9b" }, true));
   canvas.remove();
   document.body.append(grid);
+} else if (q.has("holding")) {
+  canvas.remove();
+  const out = document.createElement("canvas");
+  document.body.append(out);
+  out.id = "stage";
+  const list: Robot[] = [], yaws = (q.get("holding") || "0").split(",").map(Number), only = q.get("only")?.split(",");
+  const add = (name: string, c: Character, pose: Pose) => {
+    if (only && !only.includes(name)) return;
+    for (const yaw of yaws) {
+      const r = new Robot(c);
+      r.setPose(pose);
+      r.root.rotation.y = yaw;
+      list.push(r);
+    }
+  };
+  for (const human of [true, false]) {
+    for (const side of ["prosecutor", "defense"] as const) add(side, lawyerCharacter(side, human), "hang");
+    add("folder", lawyerCharacter("prosecutor", human), "stand");
+  }
+  PROPS.slice(1).forEach((prop) => add(prop, witnessCharacter({ ...janitor, hat: "none", prop }), "hold"));
+  add("gavel", JUDGE, "gavel");
+  stage.lineup(out, list, Number(q.get("gap") ?? 2), Number(q.get("y") ?? 1.65), Number(q.get("h") ?? 3.9), innerWidth, innerHeight);
 } else if (q.has("lineup")) {
   canvas.remove();
   const out = document.createElement("canvas");
