@@ -30,7 +30,7 @@ const VIEWS: Record<View | "bench" | "examClose" | "witnessClose", Camera> = {
   wide: { from: [0, 6.1, 10.6], at: [0, 1.75, -1.3], fit: [14.6, 6.3] },
   bench: { from: [0.4, 4.3, 8.4], at: [0.95, 2.3, -2.6], fit: [6.6, 3.5] }, // the wide view on a narrow screen
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
-  witness: { from: [2.85, 2.85, 1.9], at: [3.1, 2.33, -2.0], fit: [2.4, 2.35] },
+  witness: { from: [1.8, 2.9, 2.1], at: [2.4, 2.2, -1.85], fit: [3.4, 2.4] },
   witnessClose: { from: [2.4, 2.85, 1.8], at: [3.58, 2.33, -2.0], fit: [2.4, 2.35] }, // the witness alone, on a narrow screen
   exam: { from: [1.9, 2.9, 2.5], at: [2.05, 2.06, -1.75], fit: [4.6, 2.8] },
   examClose: { from: [1.9, 2.9, 2.5], at: [2.55, 2.06, -1.75], fit: [3.5, 2.8] }, // the same without the judge, on a narrow screen
@@ -187,8 +187,10 @@ export class Stage {
     for (const j of this.jurors) j.root.visible = true;
     if (cut) arrive();
     else {
-      if (atStand(viewBefore!) && atStand(this.view)) this.clearDefenseTable(shot);
-      this.setFaces({ ...shot, faces: { ...before.faces, ...shot.faces } });
+      // Moving between the lawyer and the witness, both are in the picture, so only one looks to be talking.
+      const together = atStand(viewBefore!) && atStand(this.view);
+      if (together) this.clearDefenseTable(shot);
+      this.setFaces(together ? shot : { ...shot, faces: { ...before.faces, ...shot.faces } });
       this.setPoses({ ...shot, poses: { ...before.poses, ...shot.poses } });
     }
     this.entering = cut ? null : arrive;
