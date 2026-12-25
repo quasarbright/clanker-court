@@ -49,7 +49,13 @@ export function moodOf(answer: string): "talk" | "worriedTalk" | "sternTalk" {
 // lawyer's face up close every other page.
 const statementView = (page: number): View => (page % 2 ? "address" : "statement");
 
-export function shotForEntry(e: TranscriptEntry, page: number, defendantId: string): Shot {
+export function shotForEntry(e: TranscriptEntry, page: number, defendantId: string, playerAsksNext = false): Shot {
+  const shot = shotForLine(e, page, defendantId);
+  // The witness keeps the look they answered with.
+  return playerAsksNext && shot.view === "witness" ? { ...shot, view: "exam" } : shot;
+}
+
+function shotForLine(e: TranscriptEntry, page: number, defendantId: string): Shot {
   const id = e.at?.witnessId ?? null, examiner = e.at?.examiner;
   const lawyer = lawyerNamed(e.speaker);
   switch (e.kind) {

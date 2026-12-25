@@ -33,6 +33,13 @@ test("every kind of line has a shot, and the person speaking is in it", () => {
   expect(shotForEntry(line("system", "Court"), 0, "d").view).toBe("witness");
 });
 
+test("the player's lawyer comes into view when it's their turn to ask", () => {
+  const answer = line("answer", "W", "I was terrified.");
+  expect(shotForEntry(answer, 0, "d").view).toBe("witness");
+  expect(shotForEntry(answer, 0, "d", true)).toEqual({ ...shotForEntry(answer, 0, "d"), view: "exam" });
+  expect(shotForEntry(line("ruling", "Judge"), 0, "d", true).view).toBe("judge");
+});
+
 test("mood comes from the words", () => {
   expect(moodOf("I was at the bar.")).toBe("talk");
   expect(moodOf("I was terrified.")).toBe("worriedTalk");

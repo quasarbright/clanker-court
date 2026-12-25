@@ -22,6 +22,7 @@ interface Camera {
 // Views that sit close enough together for the camera to travel between them. Anything else is a cut:
 // halfway between two lawyers there's only an empty room to look at.
 const NEIGHBORS = ["judge/witness", "witness/judge", "exam/witness", "witness/exam"];
+const atStand = (v: View) => v === "exam" || v === "witness";
 const canTravel = (a: View, b: View) => a === b || a === "wide" || b === "wide" || NEIGHBORS.includes(`${a}/${b}`);
 
 const NARROW: Partial<Record<View, "bench" | "examClose" | "witnessClose">> = { wide: "bench", exam: "examClose", witness: "witnessClose" };
@@ -31,8 +32,8 @@ const VIEWS: Record<View | "bench" | "examClose" | "witnessClose", Camera> = {
   judge: { from: [0, 2.75, 2.2], at: [0, 3.0, -3.2], fit: [2.9, 2.36] },
   witness: { from: [2.85, 2.85, 1.9], at: [3.1, 2.33, -2.0], fit: [2.4, 2.35] },
   witnessClose: { from: [2.4, 2.85, 1.8], at: [3.58, 2.33, -2.0], fit: [2.4, 2.35] }, // the witness alone, on a narrow screen
-  exam: { from: [1.9, 2.9, 2.5], at: [2.05, 2.0, -1.75], fit: [4.6, 2.7] },
-  examClose: { from: [1.9, 2.9, 2.5], at: [2.55, 2.0, -1.75], fit: [3.5, 2.7] }, // the same without the judge, on a narrow screen
+  exam: { from: [1.9, 2.9, 2.5], at: [2.05, 2.06, -1.75], fit: [4.6, 2.8] },
+  examClose: { from: [1.9, 2.9, 2.5], at: [2.55, 2.06, -1.75], fit: [3.5, 2.8] }, // the same without the judge, on a narrow screen
   prosecutor: { from: [0.2, 2.7, 3.7], at: [-4.0, 2.25, 2.8], fit: [2.6, 2.3] },
   defense: { from: [-1.1, 2.75, 3.0], at: [4.05, 2.2, 0.8], fit: [2.7, 2.6] },
   jury: { from: [-1.85, 3.75, 1.5], at: [-4.95, 2.72, -2.2], fit: [4.7, 3.0] },
@@ -186,6 +187,7 @@ export class Stage {
     for (const j of this.jurors) j.root.visible = true;
     if (cut) arrive();
     else {
+      if (atStand(viewBefore!) && atStand(this.view)) this.clearDefenseTable(shot);
       this.setFaces({ ...shot, faces: { ...before.faces, ...shot.faces } });
       this.setPoses({ ...shot, poses: { ...before.poses, ...shot.poses } });
     }
@@ -204,20 +206,19 @@ export class Stage {
 
   // Close up, the people next to the subject would only be a sleeve or a shoulder at the edge.
   private hideStragglers() {
-    const { judge, prosecutor, defense, defendant } = this.people, shot = this.shot!;
+    const { prosecutor, defense } = this.people, shot = this.shot!;
     if (shot.addressing) (shot.addressing === "defense" ? prosecutor : defense).root.visible = false;
-    if (this.view === "witness") {
-      judge.root.visible = false;
-    }
-    if (this.view === "witness" || this.view === "exam") {
-      // The other lawyer's table is just beside the camera.
-      if (shot.examiner !== "defense") defense.root.visible = false;
-      if (shot.witnessId !== this.defendantId) defendant.root.visible = false;
-    }
+    if (atStand(this.view)) this.clearDefenseTable(shot);
     // On a narrow screen there's only room for a slice of the lawyer beside a witness's face.
     if (((this.view === "witness" && this.narrow) || this.view === "judge") && shot.examiner) this.people[shot.examiner].root.visible = false;
     if (this.view === "judge") for (const j of this.jurors) j.root.visible = false;
     this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  // At the witness stand, the camera looks right past the defense's table.
+  private clearDefenseTable(shot: Shot) {
+    if (shot.examiner !== "defense") this.people.defense.root.visible = false;
+    if (shot.witnessId !== this.defendantId) this.people.defendant.root.visible = false;
   }
 
   // The foreman gets up to read the verdict.
@@ -430,7 +431,7 @@ export class Stage {
     const to: Aim = {
       from: new THREE.Vector3(...v.from), at: new THREE.Vector3(...v.at), fit: [...v.fit], frame: this.frame,
     };
-    if (this.view === "witness" && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
+    if ((this.view === "witness" || this.view === "exam") && shot.witnessId && this.looks[shot.witnessId]?.hat === "topHat") {
       to.at.y += 0.22;
       to.fit[1] += 0.1;
     }
