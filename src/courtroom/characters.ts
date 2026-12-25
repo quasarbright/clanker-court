@@ -83,22 +83,24 @@ export function witnessCharacter(l: Look): Character {
 
 // ---- Faces ----
 
-export type Mouth = "flat" | "open" | "wobble" | "smile" | "frown" | "skew" | "o" | "shout" | "small" | "grin";
+export type Mouth = "flat" | "open" | "wobble" | "smile" | "wide" | "frown" | "skew" | "o" | "shout" | "small" | "grin" | "openWide" | "openRound";
 export interface Face {
   brow: [angle: number, lift: number] | null;
   raise?: number; // lifts one brow and lowers the other
   lean?: number; // tips the head to one side
   eye: number; // size
+  narrow?: number; // how far the eyes are closed, from 0 to 1
   mouth: Mouth;
   closed?: Mouth; // the mouth between words, and once they've finished
   look?: [number, number]; // where the eyes point
 }
-// Small changes from the everyday face: real people in court don't pull faces.
+// Small changes from the everyday face: real people in court don't pull faces. Each one differs from every
+// other in at least two of brows, eyes and mouth. A stronger or weaker version of the same face just looks the same.
 const MOODS = {
-  firm: { brow: [0.15, -0.01], eye: 0.98, mouth: "flat" },
-  annoyed: { brow: [0.27, -0.02], eye: 0.92, mouth: "flat" },
-  sad: { brow: [-0.3, 0.02], eye: 0.95, mouth: "frown" },
-  scared: { brow: [-0.34, 0.05], eye: 1.1, mouth: "wobble" },
+  firm: { brow: [0.06, -0.03], eye: 1, mouth: "wide" },
+  annoyed: { brow: [0.3, -0.01], eye: 1, narrow: 0.35, mouth: "small" },
+  sad: { brow: [-0.36, 0], eye: 0.95, narrow: 0.12, mouth: "frown" },
+  scared: { brow: [-0.3, 0.05], eye: 1.2, mouth: "wobble" },
   surprised: { brow: [-0.06, 0.075], eye: 1.15, mouth: "o" },
   pleased: { brow: [0, 0.03], eye: 1.05, mouth: "smile" },
   confused: { brow: [0, 0], raise: 0.05, lean: 0.087, eye: 1, mouth: "skew" },
@@ -111,11 +113,11 @@ export const FACES = {
   think: { brow: [-0.12, 0.05], eye: 1, mouth: "small", look: [0.045, 0.05] },
   shout: { brow: [0.42, -0.01], eye: 1.12, mouth: "shout" },
   ...MOODS,
-  firmTalk: talking(MOODS.firm),
+  firmTalk: { ...talking(MOODS.firm), mouth: "openWide" },
   annoyedTalk: talking(MOODS.annoyed),
   sadTalk: talking(MOODS.sad),
   scaredTalk: talking(MOODS.scared),
-  surprisedTalk: talking(MOODS.surprised),
+  surprisedTalk: { ...talking(MOODS.surprised), mouth: "openRound" },
   pleasedTalk: { ...talking(MOODS.pleased), mouth: "grin" },
   confusedTalk: talking(MOODS.confused),
 } satisfies Record<string, Face>;
