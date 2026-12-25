@@ -434,9 +434,11 @@ export class Stage {
       this.people[who].turnHead(shot.examiner === who ? 0.3 : 0);
       this.people[who].look(shot.examiner === who ? 0.045 : 0);
     }
+    // The wide answer is seen from further round, so there the head stays a little more open to it.
+    const turn = this.view === "witness" && !this.tight ? -0.06 : -0.5;
     for (const r of [w, defendant]) {
       const asked = shot.examiner && (r === w || testifies);
-      r?.turnHead(asked ? -0.5 : r === w ? -0.08 : 0);
+      r?.turnHead(asked ? turn : r === w ? -0.08 : 0);
       r?.look(asked ? -0.045 : 0);
     }
 

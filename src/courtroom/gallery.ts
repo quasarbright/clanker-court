@@ -20,6 +20,7 @@ const shots: Record<string, Shot> = {
   question: { ...byProsecutor, view: "exam", faces: { prosecutor: "talk", witness: "worried" } },
   defenseAsks: { ...byDefense, view: "exam", faces: { defense: "talk" } },
   answer: { ...byProsecutor, view: "witness", faces: { witness: "worriedTalk" } },
+  answerStern: { ...byProsecutor, view: "witness", faces: { witness: "sternTalk" } },
   answerDefense: { ...byDefense, view: "witness", faces: { witness: "talk" } },
   thinking: { ...byProsecutor, view: "witness", faces: { witness: "think" } },
   objection: { ...byProsecutor, view: "defense", faces: { defense: "shout", defendant: "shock" }, poses: { defense: "point" } },
